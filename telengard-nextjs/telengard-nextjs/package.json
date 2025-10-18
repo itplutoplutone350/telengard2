@@ -2,11 +2,11 @@
   "name": "telengard-nextjs",
   "version": "1.0.0",
   "private": true,
-   "scripts": {
-    "prebuild": "npm install --save-dev @types/react @types/node",
-    "dev": "next dev -p 3000",
-    "build": "next build",
-    "start": "next start -p 3000",
+  "scripts": {
+   "dev": "next dev -p 3000",
+    ,
+   "build": "npm install @types/react @types/node @types/react-dom typescript --no-save && next build",
+   "start": "next start -p 3000",
     "lint": "next lint"
   },
   "dependencies": {
