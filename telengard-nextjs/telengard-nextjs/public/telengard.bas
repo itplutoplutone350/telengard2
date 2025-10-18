@@ -3,6 +3,8 @@
 25 I = 10
 30 INPUT N$
 40 PRINT N$
+42 INPUT F
+43 PRINT F
 45 PRINT I
 50 PRINT "ora traduci da pdf"
 60 PRINT "End of demo."
