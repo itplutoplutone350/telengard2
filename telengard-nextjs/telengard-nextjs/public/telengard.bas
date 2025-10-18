@@ -1,7 +1,9 @@
 10 PRINT "TELENGARD TEST - PLACEHOLDER"
 20 PRINT "Type your name:"
+25 I = 10
 30 INPUT N$
 40 PRINT N$
+45 PRINT I
 50 PRINT "ora traduci da pdf"
 60 PRINT "End of demo."
 70 END
