@@ -4,7 +4,6 @@
   "private": true,
   "scripts": {
    "dev": "next dev -p 3000",
-    ,
    "build": "npm install @types/react @types/node @types/react-dom typescript --no-save && next build",
    "start": "next start -p 3000",
     "lint": "next lint"
