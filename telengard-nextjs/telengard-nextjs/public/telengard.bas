@@ -1,6 +1,6 @@
 10 PRINT "TELENGARD TEST - PLACEHOLDER"
 20 PRINT "Type your name:"
-25 I$ = "stringa costante";
+25 I$ = "stringa costante"
 30 INPUT K$;
 40 PRINT "Hello "; K$; "!"
 42 INPUT F
