@@ -81,20 +81,40 @@ export class BasicInterpreter {
     }
   }
 
-  evalString(expr: string): string {
+evalString(expr: string): string {
+    console.log("Input expr:", expr);
+
     if (!expr) return '';
+
     let e = expr.trim();
-    e = e.replace(/"([^"]*)"/g, (m, s) => JSON.stringify(s));
-    e = e.replace(/\b([A-Za-z][A-Za-z0-9_]*)\$/g, (m, v) => JSON.stringify(this.stringVars.get(v.toUpperCase()) ?? ''));
+    console.log("Trimmed expr:", e);
+
+    // Sostituzione delle stringhe tra virgolette
+    e = e.replace(/"([^"]*)"/g, (m, s) => {
+        const jsonStr = JSON.stringify(s);
+        console.log(`String literal found: ${s} -> ${jsonStr}`);
+        return jsonStr;
+    });
+
+    // Sostituzione delle variabili tipo VAR$
+    e = e.replace(/\b([A-Za-z][A-Za-z0-9_]*)\$/g, (m, v) => {
+        const value = this.stringVars.get(v.toUpperCase()) ?? '';
+        console.log(`Variable found: ${v}$ -> "${value}"`);
+        return JSON.stringify(value);
+    });
+
     try {
-      // eslint-disable-next-line no-new-func
-      const fn = new Function('return (' + e + ');');
-      const v = fn.call(this);
-      return String(v ?? '');
-    } catch {
-      return '';
+        // Creazione funzione dinamica
+        const fn = new Function('return (' + e + ');');
+        const v = fn.call(this);
+        console.log("Evaluation result:", v);
+        return String(v ?? '');
+    } catch (err) {
+        console.log("Error evaluating expression:", err);
+        return '';
     }
-  }
+}
+
 
   private evalCondition(cond: string): boolean {
     if (!cond) return false;
