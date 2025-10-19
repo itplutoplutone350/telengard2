@@ -71,7 +71,6 @@ export class BasicInterpreter {
       return m;
     });
     try {
-      // eslint-disable-next-line no-new-func
       const fn = new Function('return (' + e + ');');
       const v = fn.call(this);
       return Number(v) || 0;
@@ -83,24 +82,29 @@ export class BasicInterpreter {
 
   evalString(expr: string): string {
     if (!expr) return '';
+    console.log(`[evalString] Original expression: "${expr}"`);
 
     let e = expr.trim();
 
-    // Se è una stringa letterale tra virgolette
     const literalMatch = e.match(/^"(.*)"$/s);
-    if (literalMatch) return literalMatch[1];
+    if (literalMatch) {
+      console.log(`[evalString] Literal string detected: "${literalMatch[1]}"`);
+      return literalMatch[1];
+    }
 
-    // Sostituisci variabili stringa
     e = e.replace(/\b([A-Za-z][A-Za-z0-9_]*)\$/g, (m, v) => {
-      return JSON.stringify(this.stringVars.get(v.toUpperCase()) ?? '');
+      const val = this.stringVars.get(v.toUpperCase()) ?? '';
+      console.log(`[evalString] Replacing variable ${v}$ with "${val}"`);
+      return JSON.stringify(val);
     });
 
     try {
-      // Valuta eventuali concatenazioni con +
       const fn = new Function('return (' + e + ');');
       const v = fn.call(this);
+      console.log(`[evalString] Evaluated result: "${v}"`);
       return String(v ?? '');
-    } catch {
+    } catch (err) {
+      console.log(`[evalString] Error evaluating expression:`, err);
       return '';
     }
   }
@@ -146,9 +150,19 @@ export class BasicInterpreter {
         }
       }
       const varName = rest.trim();
+      console.log(`[INPUT] Prompt: "${prompt}", Variable: ${varName}`);
       const val = await this.io.input(prompt);
-      if (varName.endsWith('$')) this.stringVars.set(varName.toUpperCase(), val);
-      else this.numericVars.set(varName.toUpperCase(), Number(val) || 0);
+      console.log(`[INPUT] Raw value entered: "${val}"`);
+
+      if (varName.endsWith('$')) {
+        const strVal = val.trim().replace(/^"(.*)"$/, '$1');
+        this.stringVars.set(varName.toUpperCase(), strVal);
+        console.log(`[INPUT] Saved string variable ${varName.toUpperCase()} = "${strVal}"`);
+      } else {
+        const numVal = Number(val) || 0;
+        this.numericVars.set(varName.toUpperCase(), numVal);
+        console.log(`[INPUT] Saved numeric variable ${varName.toUpperCase()} = ${numVal}`);
+      }
       return true;
     }
 
@@ -259,6 +273,7 @@ export class BasicInterpreter {
     if (name.endsWith('$')) {
       const v = this.evalString(rhs);
       this.stringVars.set(name, v);
+      console.log(`[ASSIGN] ${name} = "${v}"`);
     } else {
       const arrm = name.match(/^([A-Za-z][A-Za-z0-9_]*)\s*\(\s*([^\)]+)\s*\)$/i);
       if (arrm) {
@@ -267,9 +282,11 @@ export class BasicInterpreter {
         const arr = this.numericArrays.get(arrName) ?? [];
         arr[idx] = this.evalNumeric(rhs);
         this.numericArrays.set(arrName, arr);
+        console.log(`[ASSIGN] ${arrName}(${idx}) = ${arr[idx]}`);
       } else {
         const v = this.evalNumeric(rhs);
         this.numericVars.set(name, v);
+        console.log(`[ASSIGN] ${name} = ${v}`);
       }
     }
     return true;
@@ -286,13 +303,24 @@ export class BasicInterpreter {
       cur += ch;
     }
     if (cur.trim()) parts.push(cur.trim());
+
     const out: string[] = [];
     for (const p of parts) {
-      if (p.startsWith('"')) out.push(this.evalString(p));
-      else if (p.includes('$')) out.push(this.evalString(p));
-      else out.push(String(this.evalNumeric(p)));
+      let val: string;
+      if (p.startsWith('"')) {
+        val = this.evalString(p);
+      } else if (/\b[A-Za-z][A-Za-z0-9_]*\$?\b/.test(p)) {
+        if (p.endsWith('$')) val = this.stringVars.get(p.toUpperCase()) ?? '';
+        else val = String(this.numericVars.get(p.toUpperCase()) ?? 0);
+      } else {
+        val = String(this.evalNumeric(p));
+      }
+      console.log(`[PRINT] Part: "${p}" => "${val}"`);
+      out.push(val);
     }
-    return out.join(' ');
+    const finalOut = out.join(' ');
+    console.log(`[PRINT] Final output: "${finalOut}"`);
+    return finalOut;
   }
 
   async runAll(): Promise<void> {
