@@ -18,25 +18,32 @@ export class TelengardRuntime {
   static readonly RSPLL = 20250;
   static readonly RSTAT = 20300;
 
-  constructor(io: RuntimeIO, seed = 1234567) {
+  constructor(io: RuntimeIO, seed = Date.now() & 0x7fffffff) {
     this.io = io;
     this._seed = seed | 0;
     this.mem = new Uint16Array(65536);
+    console.log(`[TelengardRuntime] Initialized with seed=${this._seed}`);
   }
 
   // === Improved RND function ===
   rnd(max?: number): number {
-    // Linear congruential generator (deterministic)
     this._seed = (this._seed * 1664525 + 1013904223) & 0x7fffffff;
-    const r = (this._seed & 0xfffffff) / 0x10000000;
-    if (max === undefined || max <= 0) return r; // BASIC: RND → float 0–1
-    return Math.floor(r * max) + 1;              // BASIC: RND(n) → 1–n
+    const r = (this._seed & 0xfffffff) / 0x10000000; // float in [0,1)
+    console.log(`[RND] raw=${r}, max=${max}`);
+    if (max === undefined || max === null) return r;
+    const n = Number(max);
+    if (isNaN(n) || n <= 0) return r;
+    const result = Math.floor(r * n) + 1;
+    console.log(`[RND] result=${result}`);
+    return result;
   }
 
   peek(addr: number) {
     addr = addr | 0;
     if (addr < 0 || addr >= this.mem.length) return 0;
-    return this.mem[addr];
+    const val = this.mem[addr];
+    console.log(`[PEEK] @${addr} = ${val}`);
+    return val;
   }
 
   poke(addr: number, val: number) {
@@ -44,6 +51,7 @@ export class TelengardRuntime {
     val = val | 0;
     if (addr < 0 || addr >= this.mem.length) return;
     this.mem[addr] = val & 0xffff;
+    console.log(`[POKE] @${addr} = ${val}`);
   }
 
   private cellHashFromQ(Q: number): number {
@@ -76,6 +84,7 @@ export class TelengardRuntime {
   }
 
   usr(...args: any[]): number {
+    console.log(`[USR] args=${JSON.stringify(args)}`);
     if (!args || args.length === 0) return 0;
     const code = Number(args[0]) | 0;
 
@@ -86,6 +95,7 @@ export class TelengardRuntime {
       const h = this.cellHashFromQ(Q);
       let out = (h & 0xff);
       out = (out + ((extra & 0xff) ^ ((h >>> 8) & 0xff))) & 0xff;
+      console.log(`[USR LG] out=${out}`);
       return out;
     }
 
@@ -98,14 +108,18 @@ export class TelengardRuntime {
       const arg = args[1] ?? 0;
       const val = Number(arg) | 0;
       const cell = val & 0xffff;
-      return this.getUpperWallBitsFromCell(cell);
+      const res = this.getUpperWallBitsFromCell(cell);
+      console.log(`[USR FNUP] ${res}`);
+      return res;
     }
 
     if (code === TelengardRuntime.FNLF) {
       const arg = args[1] ?? 0;
       const val = Number(arg) | 0;
       const cell = val & 0xffff;
-      return this.getLeftWallBitsFromCell(cell);
+      const res = this.getLeftWallBitsFromCell(cell);
+      console.log(`[USR FNLF] ${res}`);
+      return res;
     }
 
     if (code === TelengardRuntime.GTCHR) {
@@ -113,44 +127,29 @@ export class TelengardRuntime {
       if (typeof r === 'string') {
         const cc = r.length ? r.charCodeAt(0) : 0;
         this.poke(1000, cc);
+        console.log(`[GTCHR] read char=${cc}`);
         return cc;
       }
       this.io.debug?.('GTCHR returned a Promise - expected immediate string in this callsite');
       return 0;
     }
 
-    if (code === TelengardRuntime.RHITS) {
-      this.io.debug?.('RHITS called');
-      return 0;
-    }
-    if (code === TelengardRuntime.RSPLL) {
-      this.io.debug?.('RSPLL called');
-      return 0;
-    }
     if (code === TelengardRuntime.RSTAT) {
       this.io.print('[RSTAT] (request to refresh player stats)');
       return 0;
     }
 
-    if (args.length >= 3) {
-      const Q = Number(args[2]) | 0;
-      const cell = this.cellHashFromQ(Q);
-      if (args.length === 3) return cell & 0xff;
-      if (args.length >= 4) return ((cell & 0xff) + ((Q >> 8) & 0xff)) & 0xff;
-      return cell & 0xff;
-    }
-
     return 0;
   }
 
-  // === Math helpers (usable directly from interpreter) ===
-  int(x: number) { return Math.floor(x); }
-  abs(x: number) { return Math.abs(x); }
-  sgn(x: number) { return x > 0 ? 1 : x < 0 ? -1 : 0; }
-  sin(x: number) { return Math.sin(x); }
-  cos(x: number) { return Math.cos(x); }
-  tan(x: number) { return Math.tan(x); }
-  sqr(x: number) { return Math.sqrt(x); }
-  log(x: number) { return Math.log(x); }
-  exp(x: number) { return Math.exp(x); }
+  // === Math helpers ===
+  int(x: number) { console.log(`[INT](${x})`); return Math.floor(x); }
+  abs(x: number) { console.log(`[ABS](${x})`); return Math.abs(x); }
+  sgn(x: number) { console.log(`[SGN](${x})`); return x > 0 ? 1 : x < 0 ? -1 : 0; }
+  sin(x: number) { console.log(`[SIN](${x})`); return Math.sin(x); }
+  cos(x: number) { console.log(`[COS](${x})`); return Math.cos(x); }
+  tan(x: number) { console.log(`[TAN](${x})`); return Math.tan(x); }
+  sqr(x: number) { console.log(`[SQR](${x})`); return Math.sqrt(x); }
+  log(x: number) { console.log(`[LOG](${x})`); return Math.log(x); }
+  exp(x: number) { console.log(`[EXP](${x})`); return Math.exp(x); }
 }
