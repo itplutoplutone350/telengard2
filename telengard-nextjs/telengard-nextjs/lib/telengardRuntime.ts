@@ -24,9 +24,13 @@ export class TelengardRuntime {
     this.mem = new Uint16Array(65536);
   }
 
-  rnd() {
+  // === Improved RND function ===
+  rnd(max?: number): number {
+    // Linear congruential generator (deterministic)
     this._seed = (this._seed * 1664525 + 1013904223) & 0x7fffffff;
-    return (this._seed & 0xfffffff) / 0x10000000;
+    const r = (this._seed & 0xfffffff) / 0x10000000;
+    if (max === undefined || max <= 0) return r; // BASIC: RND → float 0–1
+    return Math.floor(r * max) + 1;              // BASIC: RND(n) → 1–n
   }
 
   peek(addr: number) {
@@ -94,23 +98,20 @@ export class TelengardRuntime {
       const arg = args[1] ?? 0;
       const val = Number(arg) | 0;
       const cell = val & 0xffff;
-      const upperBits = this.getUpperWallBitsFromCell(cell);
-      return upperBits;
+      return this.getUpperWallBitsFromCell(cell);
     }
 
     if (code === TelengardRuntime.FNLF) {
       const arg = args[1] ?? 0;
       const val = Number(arg) | 0;
       const cell = val & 0xffff;
-      const leftBits = this.getLeftWallBitsFromCell(cell);
-      return leftBits;
+      return this.getLeftWallBitsFromCell(cell);
     }
 
     if (code === TelengardRuntime.GTCHR) {
       const r = this.io.input('');
       if (typeof r === 'string') {
-        const s = r;
-        const cc = s.length ? s.charCodeAt(0) : 0;
+        const cc = r.length ? r.charCodeAt(0) : 0;
         this.poke(1000, cc);
         return cc;
       }
@@ -141,4 +142,15 @@ export class TelengardRuntime {
 
     return 0;
   }
+
+  // === Math helpers (usable directly from interpreter) ===
+  int(x: number) { return Math.floor(x); }
+  abs(x: number) { return Math.abs(x); }
+  sgn(x: number) { return x > 0 ? 1 : x < 0 ? -1 : 0; }
+  sin(x: number) { return Math.sin(x); }
+  cos(x: number) { return Math.cos(x); }
+  tan(x: number) { return Math.tan(x); }
+  sqr(x: number) { return Math.sqrt(x); }
+  log(x: number) { return Math.log(x); }
+  exp(x: number) { return Math.exp(x); }
 }
