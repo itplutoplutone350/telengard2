@@ -62,7 +62,15 @@ export class BasicInterpreter {
       return String(arr[id] ?? 0);
     });
     e = e.replace(/RND\s*\(/gi, 'this.runtime.rnd(');
-    e = e.replace(/INT\s*\(/gi, 'Math.floor(');
+    e = e.replace(/INT\s*\(/gi, 'this.runtime.int(');
+    e = e.replace(/ABS\s*\(/gi, 'this.runtime.abs(');
+    e = e.replace(/SGN\s*\(/gi, 'this.runtime.sgn(');
+    e = e.replace(/SIN\s*\(/gi, 'this.runtime.sin(');
+    e = e.replace(/COS\s*\(/gi, 'this.runtime.cos(');
+    e = e.replace(/TAN\s*\(/gi, 'this.runtime.tan(');
+    e = e.replace(/SQR\s*\(/gi, 'this.runtime.sqr(');
+    e = e.replace(/LOG\s*\(/gi, 'this.runtime.log(');
+    e = e.replace(/EXP\s*\(/gi, 'this.runtime.exp(');
     e = e.replace(/PEEK\s*\(/gi, 'this.runtime.peek(');
     e = e.replace(/USR\s*\(/gi, 'this.runtime.usr(');
     e = e.replace(/\b([A-Za-z][A-Za-z0-9_]*)\b/g, (m) => {
