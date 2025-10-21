@@ -52,12 +52,14 @@ export class BasicInterpreter {
     this.pc = idx;
   }
 
-  evalNumeric(expr: string): number {
+evalNumeric(expr: string): number {
   if (!expr) return 0;
   let e = expr.trim();
+
+  console.log(`\n[evalNumeric] =========================`);
   console.log(`[evalNumeric] Original expr: "${expr}"`);
 
-  // Array index access (già nel tuo codice)
+  // Gestione degli array numerici
   e = e.replace(/([A-Za-z][A-Za-z0-9_]*)\s*\(\s*([^\)]+)\s*\)/gi, (m, name, idx) => {
     name = name.toUpperCase();
     const id = Math.floor(this.evalNumeric(idx));
@@ -67,19 +69,19 @@ export class BasicInterpreter {
     return String(val);
   });
 
-  // Funzioni BASIC -> runtime
-  e = e.replace(/RND\s*\(/gi, 'this.runtime.rnd(');
-  e = e.replace(/INT\s*\(/gi, 'this.runtime.int(');
-  e = e.replace(/ABS\s*\(/gi, 'this.runtime.abs(');
-  e = e.replace(/SGN\s*\(/gi, 'this.runtime.sgn(');
-  e = e.replace(/SIN\s*\(/gi, 'this.runtime.sin(');
-  e = e.replace(/COS\s*\(/gi, 'this.runtime.cos(');
-  e = e.replace(/TAN\s*\(/gi, 'this.runtime.tan(');
-  e = e.replace(/SQR\s*\(/gi, 'this.runtime.sqr(');
-  e = e.replace(/LOG\s*\(/gi, 'this.runtime.log(');
-  e = e.replace(/EXP\s*\(/gi, 'this.runtime.exp(');
-  e = e.replace(/PEEK\s*\(/gi, 'this.runtime.peek(');
-  e = e.replace(/USR\s*\(/gi, 'this.runtime.usr(');
+  // Funzioni BASIC → runtime esplicito
+  e = e.replace(/RND\s*\(/gi, 'runtime.rnd(');
+  e = e.replace(/INT\s*\(/gi, 'runtime.int(');
+  e = e.replace(/ABS\s*\(/gi, 'runtime.abs(');
+  e = e.replace(/SGN\s*\(/gi, 'runtime.sgn(');
+  e = e.replace(/SIN\s*\(/gi, 'runtime.sin(');
+  e = e.replace(/COS\s*\(/gi, 'runtime.cos(');
+  e = e.replace(/TAN\s*\(/gi, 'runtime.tan(');
+  e = e.replace(/SQR\s*\(/gi, 'runtime.sqr(');
+  e = e.replace(/LOG\s*\(/gi, 'runtime.log(');
+  e = e.replace(/EXP\s*\(/gi, 'runtime.exp(');
+  e = e.replace(/PEEK\s*\(/gi, 'runtime.peek(');
+  e = e.replace(/USR\s*\(/gi, 'runtime.usr(');
 
   // Variabili numeriche
   e = e.replace(/\b([A-Za-z][A-Za-z0-9_]*)\b/g, (m) => {
@@ -95,14 +97,25 @@ export class BasicInterpreter {
   console.log(`[evalNumeric] After replacements: "${e}"`);
 
   try {
-    const fn = new Function('return (' + e + ');');
-    const v = fn.call(this);
+    // 🔧 Passiamo esplicitamente il runtime come parametro della Function
+    const fn = new Function('runtime', 'return (' + e + ');');
+
+    console.log(`[evalNumeric] Calling fn(runtime) ...`);
+    const v = fn.call(this, this.runtime); // <— qui passa esplicitamente runtime
+
     const n = Number(v);
-    console.log(`[evalNumeric] Evaluated value: ${v}, numeric=${n}`);
-    return isNaN(n) ? 0 : n;
+    console.log(`[evalNumeric] Evaluated value: ${v} (numeric=${n})`);
+
+    if (isNaN(n)) {
+      console.warn(`[evalNumeric] Result is NaN → returning 0`);
+      return 0;
+    }
+
+    return n;
   } catch (err) {
     console.error(`[evalNumeric] Error evaluating "${e}"`, err);
     const n = Number(e);
+    console.log(`[evalNumeric] Fallback Number("${e}") = ${n}`);
     return isNaN(n) ? 0 : n;
   }
 }
