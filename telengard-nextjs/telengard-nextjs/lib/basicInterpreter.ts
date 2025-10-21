@@ -70,19 +70,19 @@ evalNumeric(expr: string): number {
   });
 
   // Funzioni BASIC → runtime esplicito
-  e = e.replace(/RND\s*\(/gi, 'runtime.rnd(');
-  e = e.replace(/INT\s*\(/gi, 'runtime.int(');
-  e = e.replace(/ABS\s*\(/gi, 'runtime.abs(');
-  e = e.replace(/SGN\s*\(/gi, 'runtime.sgn(');
-  e = e.replace(/SIN\s*\(/gi, 'runtime.sin(');
-  e = e.replace(/COS\s*\(/gi, 'runtime.cos(');
-  e = e.replace(/TAN\s*\(/gi, 'runtime.tan(');
-  e = e.replace(/SQR\s*\(/gi, 'runtime.sqr(');
-  e = e.replace(/LOG\s*\(/gi, 'runtime.log(');
-  e = e.replace(/EXP\s*\(/gi, 'runtime.exp(');
-  e = e.replace(/PEEK\s*\(/gi, 'runtime.peek(');
-  e = e.replace(/USR\s*\(/gi, 'runtime.usr(');
-
+// Gestione funzioni BASIC → runtime
+e = e.replace(/\bRND\s*\(([^()]*)\)/gi, (_, inner) => `this.runtime.rnd(${inner})`);
+e = e.replace(/\bINT\s*\(([^()]*)\)/gi, (_, inner) => `this.runtime.int(${inner})`);
+e = e.replace(/\bABS\s*\(([^()]*)\)/gi, (_, inner) => `this.runtime.abs(${inner})`);
+e = e.replace(/\bSGN\s*\(([^()]*)\)/gi, (_, inner) => `this.runtime.sgn(${inner})`);
+e = e.replace(/\bSIN\s*\(([^()]*)\)/gi, (_, inner) => `this.runtime.sin(${inner})`);
+e = e.replace(/\bCOS\s*\(([^()]*)\)/gi, (_, inner) => `this.runtime.cos(${inner})`);
+e = e.replace(/\bTAN\s*\(([^()]*)\)/gi, (_, inner) => `this.runtime.tan(${inner})`);
+e = e.replace(/\bSQR\s*\(([^()]*)\)/gi, (_, inner) => `this.runtime.sqr(${inner})`);
+e = e.replace(/\bLOG\s*\(([^()]*)\)/gi, (_, inner) => `this.runtime.log(${inner})`);
+e = e.replace(/\bEXP\s*\(([^()]*)\)/gi, (_, inner) => `this.runtime.exp(${inner})`);
+e = e.replace(/\bPEEK\s*\(([^()]*)\)/gi, (_, inner) => `this.runtime.peek(${inner})`);
+e = e.replace(/\bUSR\s*\(([^()]*)\)/gi, (_, inner) => `this.runtime.usr(${inner})`);
   // Variabili numeriche
   e = e.replace(/\b([A-Za-z][A-Za-z0-9_]*)\b/g, (m) => {
     const up = m.toUpperCase();
