@@ -25,18 +25,13 @@ export class TelengardRuntime {
     console.log(`[TelengardRuntime] Initialized with seed=${this._seed}`);
   }
 
-  // === Improved RND function ===
-  rnd(max?: number): number {
-    this._seed = (this._seed * 1664525 + 1013904223) & 0x7fffffff;
-    const r = (this._seed & 0xfffffff) / 0x10000000; // float in [0,1)
-    console.log(`[RND] raw=${r}, max=${max}`);
-    if (max === undefined || max === null) return r;
-    const n = Number(max);
-    if (isNaN(n) || n <= 0) return r;
-    const result = Math.floor(r * n) + 1;
-    console.log(`[RND] result=${result}`);
-    return result;
-  }
+rnd(max?: number): number {
+  this._seed = (this._seed * 1664525 + 1013904223) & 0x7fffffff;
+  const r = (this._seed >>> 0) / 0x7fffffff;
+  if (max && max > 0) return Math.floor(r * max) + 1;
+  return r;
+}
+
 
   peek(addr: number) {
     addr = addr | 0;
