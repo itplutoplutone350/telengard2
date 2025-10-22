@@ -168,51 +168,42 @@ export class BasicInterpreter {
       return true;
     }
 
-    // --- IF ---
     if (tok === 'IF') {
-      const srest = s.trim();
-      let i = 2;
-      while (i < srest.length && srest[i] === ' ') i++;
-      let depth = 0;
-      let inQuote = false;
-      let thenIndex = -1;
-      for (let j = i; j < srest.length - 3; j++) {
-        const ch = srest[j];
-        if (ch === '"') { inQuote = !inQuote; continue; }
-        if (inQuote) continue;
-        if (ch === '(') { depth++; continue; }
-        if (ch === ')') { if (depth > 0) depth--; continue; }
-        if (depth === 0 && srest.substring(j, j + 4).toUpperCase() === 'THEN') {
-          thenIndex = j;
-          break;
-        }
-      }
-      if (thenIndex === -1) return true;
-      const condExpr = srest.substring(i, thenIndex).trim();
-      const thenPart = srest.substring(thenIndex + 4).trim();
-      const cond = this.evalCondition(condExpr);
-      if (!cond) return true;
-      const numMatch = thenPart.match(/^\s*(\d+)\s*$/);
-      if (numMatch) {
-        this.gotoLineNumber(Number(numMatch[1]));
-        return true;
-      }
-      const stmts: string[] = [];
-      let cur = '', inQ = false;
-      for (let k = 0; k < thenPart.length; k++) {
-        const ch = thenPart[k];
-        if (ch === '"') { inQ = !inQ; cur += ch; continue; }
-        if (ch === ':' && !inQ) { if (cur.trim()) stmts.push(cur.trim()); cur = ''; continue; }
-        cur += ch;
-      }
-      if (cur.trim()) stmts.push(cur.trim());
-      for (const st of stmts) {
-        const ok = await this.execStatement(st);
-        if (!ok) return false;
-      }
-      return true;
-    }
+  console.log('[IF] Parsing statement:', s);
 
+  const m = s.match(/^IF\s+(.+)\s+THEN\s+(.+)$/i);
+  if (!m) {
+    console.warn('[IF] Bad syntax, skipping:', s);
+    return true;
+  }
+
+  const condExpr = m[1];
+  const thenPart = m[2].trim();
+  console.log('[IF] Condition expression:', condExpr);
+  console.log('[IF] THEN part:', thenPart);
+
+  const cond = this.evalCondition(condExpr);
+  console.log('[IF] Condition result:', cond);
+
+  if (cond) {
+    // Caso 1: THEN contiene solo un numero → GOTO implicito
+    if (/^\d+$/.test(thenPart)) {
+      const lineNo = Number(thenPart);
+      console.log(`[IF] TRUE → jumping to line ${lineNo}`);
+      this.gotoLineNumber(lineNo);
+    } else {
+      console.log(`[IF] TRUE → executing inline THEN statement: "${thenPart}"`);
+      await this.execStatement(thenPart);
+    }
+  } else {
+    console.log('[IF] Condition is FALSE → skipping THEN part');
+  }
+
+  return true;
+}
+
+
+    
     // --- LET / assignments ---
     if (tok === 'LET') return this.execAssign(s.substring(3).trim());
     if (s.includes('=') && !s.startsWith('IF')) return this.execAssign(s);
