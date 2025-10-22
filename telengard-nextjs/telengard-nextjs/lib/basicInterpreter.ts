@@ -128,9 +128,9 @@ private evalCondition(cond: string): boolean {
 
   // Normalizza gli operatori BASIC → JS
   let e = cond
-    .replace(/<>/g, '!=')
-    .replace(/<=/g, '<=')
     .replace(/=/g, '==')
+    .replace(/<==/g, '<=')
+    .replace(/<>/g, '!=')
     .replace(/==+/g, '==')
     .replace(/RND\s*\(/gi, 'this.runtime.rnd(')
     .replace(/PEEK\s*\(/gi, 'this.runtime.peek(');
