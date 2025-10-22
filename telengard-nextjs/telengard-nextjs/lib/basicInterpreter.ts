@@ -192,14 +192,34 @@ evalNumeric(expr: string): number {
     }
 
     if (tok === 'IF') {
-      const m = s.match(/^IF\s+(.+)\s+THEN\s+(\d+)/i);
-      if (!m) return true;
-      const condExpr = m[1];
-      const lineNo = Number(m[2]);
-      const cond = this.evalCondition(condExpr);
-      if (cond) this.gotoLineNumber(lineNo);
-      return true;
+  const mGoto = s.match(/^IF\s+(.+)\s+THEN\s+(\d+)/i);
+  const mStmt = s.match(/^IF\s+(.+)\s+THEN\s+(.+)$/i);
+
+  if (mGoto) {
+    // Forma classica con numero di linea
+    const condExpr = mGoto[1];
+    const lineNo = Number(mGoto[2]);
+    const cond = this.evalCondition(condExpr);
+    if (cond) this.gotoLineNumber(lineNo);
+    return true;
+  }
+
+  if (mStmt) {
+    // Forma inline: IF cond THEN statement
+    const condExpr = mStmt[1];
+    const stmt = mStmt[2];
+    const cond = this.evalCondition(condExpr);
+    if (cond) {
+      await this.execStatement(stmt.trim());
     }
+    return true;
+  }
+
+  return true;
+}
+
+
+    
 
     if (tok === 'GOSUB') {
       const n = Number(s.substring(6).trim());
