@@ -52,73 +52,43 @@ export class BasicInterpreter {
     this.pc = idx;
   }
 
+
 evalNumeric(expr: string): number {
   if (!expr) return 0;
-  let e = expr.trim();
-
-  console.log(`\n[evalNumeric] =========================`);
-  console.log(`[evalNumeric] Original expr: "${expr}"`);
-
-  // Gestione degli array numerici
-  e = e.replace(/([A-Za-z][A-Za-z0-9_]*)\s*\(\s*([^\)]+)\s*\)/gi, (m, name, idx) => {
-    name = name.toUpperCase();
-    const id = Math.floor(this.evalNumeric(idx));
-    const arr = this.numericArrays.get(name) ?? [];
-    const val = arr[id] ?? 0;
-    console.log(`[evalNumeric] Replacing ${name}(${id}) -> ${val}`);
-    return String(val);
-  });
-
-  // Funzioni BASIC → runtime esplicito
-// Gestione funzioni BASIC → runtime
-e = e.replace(/\bRND\s*\(([^()]*)\)/gi, (_, inner) => `this.runtime.rnd(${inner})`);
-e = e.replace(/\bINT\s*\(([^()]*)\)/gi, (_, inner) => `this.runtime.int(${inner})`);
-e = e.replace(/\bABS\s*\(([^()]*)\)/gi, (_, inner) => `this.runtime.abs(${inner})`);
-e = e.replace(/\bSGN\s*\(([^()]*)\)/gi, (_, inner) => `this.runtime.sgn(${inner})`);
-e = e.replace(/\bSIN\s*\(([^()]*)\)/gi, (_, inner) => `this.runtime.sin(${inner})`);
-e = e.replace(/\bCOS\s*\(([^()]*)\)/gi, (_, inner) => `this.runtime.cos(${inner})`);
-e = e.replace(/\bTAN\s*\(([^()]*)\)/gi, (_, inner) => `this.runtime.tan(${inner})`);
-e = e.replace(/\bSQR\s*\(([^()]*)\)/gi, (_, inner) => `this.runtime.sqr(${inner})`);
-e = e.replace(/\bLOG\s*\(([^()]*)\)/gi, (_, inner) => `this.runtime.log(${inner})`);
-e = e.replace(/\bEXP\s*\(([^()]*)\)/gi, (_, inner) => `this.runtime.exp(${inner})`);
-e = e.replace(/\bPEEK\s*\(([^()]*)\)/gi, (_, inner) => `this.runtime.peek(${inner})`);
-e = e.replace(/\bUSR\s*\(([^()]*)\)/gi, (_, inner) => `this.runtime.usr(${inner})`);
-  // Variabili numeriche
-  e = e.replace(/\b([A-Za-z][A-Za-z0-9_]*)\b/g, (m) => {
-    const up = m.toUpperCase();
-    if (this.numericVars.has(up)) {
-      const val = this.numericVars.get(up);
-      console.log(`[evalNumeric] Substituting var ${up}=${val}`);
-      return String(val);
-    }
-    return m;
-  });
-
-  console.log(`[evalNumeric] After replacements: "${e}"`);
-
+  const original = expr.trim();
   try {
-    // 🔧 Passiamo esplicitamente il runtime come parametro della Function
-    const fn = new Function('runtime', 'return (' + e + ');');
+    // 1️⃣ Gestione diretta di RND()
+    const rndPattern = /RND\s*\(\s*([0-9A-Za-z+\-*/. ]*)\s*\)/gi;
+    let e = original.replace(rndPattern, (_, arg) => {
+      const val = arg.trim() ? this.evalNumeric(arg.trim()) : undefined;
+      const rnd = this.runtime.rnd(val);
+      console.log(`[RND] Evaluated RND(${arg}) => ${rnd}`);
+      return String(rnd);
+    });
 
-    console.log(`[evalNumeric] Calling fn(runtime) ...`);
-    const v = fn.call(this, this.runtime); // <— qui passa esplicitamente runtime
+    // 2️⃣ Funzioni BASIC comuni
+    e = e.replace(/\bINT\s*\(/gi, 'Math.floor(');
+    e = e.replace(/\bPEEK\s*\(/gi, 'this.runtime.peek(');
+    e = e.replace(/\bUSR\s*\(/gi, 'this.runtime.usr(');
 
-    const n = Number(v);
-    console.log(`[evalNumeric] Evaluated value: ${v} (numeric=${n})`);
+    // 3️⃣ Variabili numeriche
+    e = e.replace(/\b([A-Za-z][A-Za-z0-9_]*)\b/g, (m) => {
+      const up = m.toUpperCase();
+      if (this.numericVars.has(up)) return String(this.numericVars.get(up));
+      return m;
+    });
 
-    if (isNaN(n)) {
-      console.warn(`[evalNumeric] Result is NaN → returning 0`);
-      return 0;
-    }
-
-    return n;
+    // 4️⃣ Esecuzione sicura
+    const fn = new Function('runtime', `return (${e});`);
+    const result = fn(this.runtime);
+    return Number(result) || 0;
   } catch (err) {
-    console.error(`[evalNumeric] Error evaluating "${e}"`, err);
-    const n = Number(e);
-    console.log(`[evalNumeric] Fallback Number("${e}") = ${n}`);
+    console.warn(`[evalNumeric] Error evaluating "${expr}"`, err);
+    const n = Number(expr);
     return isNaN(n) ? 0 : n;
   }
 }
+
 
 
   evalString(expr: string): string {
