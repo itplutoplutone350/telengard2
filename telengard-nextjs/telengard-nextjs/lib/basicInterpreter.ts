@@ -22,8 +22,12 @@ export class BasicInterpreter {
     this.parse(source);
   }
 
-  setInputResolver(res: (v: string) => void) { this.inputResolver = res; }
-  getInputResolver() { return this.inputResolver; }
+  setInputResolver(res: (v: string) => void) {
+    this.inputResolver = res;
+  }
+  getInputResolver() {
+    return this.inputResolver;
+  }
 
   parse(source: string) {
     const raw = source.replace(/\r/g, '');
@@ -48,63 +52,70 @@ export class BasicInterpreter {
     this.pc = idx;
   }
 
-  evalNumeric(expr: string): number {
-    if (!expr) return 0;
-    let e = expr.trim();
 
-    // Gestione array numerici
-    e = e.replace(/([A-Za-z][A-Za-z0-9_]*)\s*\(\s*([^\)]+)\s*\)/gi, (m, name, idx) => {
-      name = name.toUpperCase();
-      const id = Math.floor(this.evalNumeric(idx));
-      const arr = this.numericArrays.get(name) ?? [];
-      return String(arr[id] ?? 0);
+evalNumeric(expr: string): number {
+  if (!expr) return 0;
+  const original = expr.trim();
+  try {
+    // 1️⃣ Gestione diretta di RND()
+    const rndPattern = /RND\s*\(\s*([0-9A-Za-z+\-*/. ]*)\s*\)/gi;
+    let e = original.replace(rndPattern, (_, arg) => {
+      const val = arg.trim() ? this.evalNumeric(arg.trim()) : undefined;
+      const rnd = this.runtime.rnd(val);
+      console.log(`[RND] Evaluated RND(${arg}) => ${rnd}`);
+      return String(rnd);
     });
 
-    // Gestione RND(n) come intero tra 1 e n
-    e = e.replace(/RND\s*\(\s*([^\)]+)\s*\)/gi, (_, arg) => {
-      const n = Math.floor(this.evalNumeric(arg));
-      const r = Math.floor(this.runtime.rnd() * n) + 1;
-      return String(r);
-    });
+    // 2️⃣ Funzioni BASIC comuni
+    e = e.replace(/\bINT\s*\(/gi, 'Math.floor(');
+    e = e.replace(/\bPEEK\s*\(/gi, 'this.runtime.peek(');
+    e = e.replace(/\bUSR\s*\(/gi, 'this.runtime.usr(');
 
-    e = e.replace(/INT\s*\(/gi, 'Math.floor(');
-    e = e.replace(/PEEK\s*\(/gi, 'this.runtime.peek(');
-    e = e.replace(/USR\s*\(/gi, 'this.runtime.usr(');
-
-    // sostituisci variabili numeriche
+    // 3️⃣ Variabili numeriche
     e = e.replace(/\b([A-Za-z][A-Za-z0-9_]*)\b/g, (m) => {
       const up = m.toUpperCase();
       if (this.numericVars.has(up)) return String(this.numericVars.get(up));
       return m;
     });
 
-    try {
-      const fn = new Function('return (' + e + ');');
-      const v = fn.call(this);
-      return Number(v) || 0;
-    } catch {
-      const n = Number(e);
-      return isNaN(n) ? 0 : n;
-    }
+    // 4️⃣ Esecuzione sicura
+    const fn = new Function('runtime', `return (${e});`);
+    const result = fn(this.runtime);
+    return Number(result) || 0;
+  } catch (err) {
+    console.warn(`[evalNumeric] Error evaluating "${expr}"`, err);
+    const n = Number(expr);
+    return isNaN(n) ? 0 : n;
   }
+}
+
+
 
   evalString(expr: string): string {
     if (!expr) return '';
+    console.log(`[evalString] Original expression: "${expr}"`);
+
     let e = expr.trim();
 
     const literalMatch = e.match(/^"(.*)"$/s);
-    if (literalMatch) return literalMatch[1];
+    if (literalMatch) {
+      console.log(`[evalString] Literal string detected: "${literalMatch[1]}"`);
+      return literalMatch[1];
+    }
 
     e = e.replace(/\b([A-Za-z][A-Za-z0-9_]*)\$/g, (m, v) => {
       const val = this.stringVars.get(v.toUpperCase()) ?? '';
+      console.log(`[evalString] Replacing variable ${v}$ with "${val}"`);
       return JSON.stringify(val);
     });
 
     try {
       const fn = new Function('return (' + e + ');');
       const v = fn.call(this);
+      console.log(`[evalString] Evaluated result: "${v}"`);
       return String(v ?? '');
-    } catch {
+    } catch (err) {
+      console.log(`[evalString] Error evaluating expression:`, err);
       return '';
     }
   }
@@ -112,11 +123,7 @@ export class BasicInterpreter {
   private evalCondition(cond: string): boolean {
     if (!cond) return false;
     let c = cond.replace(/<>/g, '!=');
-    c = c.replace(/RND\s*\(\s*([^\)]+)\s*\)/gi, (_, arg) => {
-      const n = Math.floor(this.evalNumeric(arg));
-      const r = Math.floor(this.runtime.rnd() * n) + 1;
-      return String(r);
-    });
+    c = c.replace(/RND\s*\(/gi, 'this.runtime.rnd(');
     c = c.replace(/PEEK\s*\(/gi, 'this.runtime.peek(');
     c = c.replace(/\b([A-Za-z][A-Za-z0-9_]*)\b/g, (m) => {
       const up = m.toUpperCase();
@@ -136,7 +143,6 @@ export class BasicInterpreter {
     if (!s) return true;
     const tok = s.split(/\s+/)[0].toUpperCase();
 
-    // --- PRINT ---
     if (tok === 'PRINT') {
       const rest = s.substring(5).trim();
       const out = this.evalPrintArgs(rest);
@@ -144,7 +150,6 @@ export class BasicInterpreter {
       return true;
     }
 
-    // --- INPUT ---
     if (tok === 'INPUT') {
       let rest = s.substring(5).trim();
       let prompt = '';
@@ -156,19 +161,37 @@ export class BasicInterpreter {
         }
       }
       const varName = rest.trim();
+      console.log(`[INPUT] Prompt: "${prompt}", Variable: ${varName}`);
       const val = await this.io.input(prompt);
+      console.log(`[INPUT] Raw value entered: "${val}"`);
 
       if (varName.endsWith('$')) {
         const strVal = val.trim().replace(/^"(.*)"$/, '$1');
         this.stringVars.set(varName.toUpperCase(), strVal);
+        console.log(`[INPUT] Saved string variable ${varName.toUpperCase()} = "${strVal}"`);
       } else {
         const numVal = Number(val) || 0;
         this.numericVars.set(varName.toUpperCase(), numVal);
+        console.log(`[INPUT] Saved numeric variable ${varName.toUpperCase()} = ${numVal}`);
       }
       return true;
     }
 
-    if (tok === 'IF') {
+    if (tok === 'LET') {
+      const rest = s.substring(3).trim();
+      return this.execAssign(rest);
+    }
+    if (s.includes('=') && !s.startsWith('IF')) {
+      return this.execAssign(s);
+    }
+
+    if (tok === 'GOTO') {
+      const n = Number(s.substring(4).trim());
+      this.gotoLineNumber(n);
+      return true;
+    }
+
+   if (tok === 'IF') {
   console.log('[IF] Parsing statement:', s);
 
   const m = s.match(/^IF\s+(.+)\s+THEN\s+(.+)$/i);
@@ -204,23 +227,14 @@ export class BasicInterpreter {
 
 
     
-    // --- LET / assignments ---
-    if (tok === 'LET') return this.execAssign(s.substring(3).trim());
-    if (s.includes('=') && !s.startsWith('IF')) return this.execAssign(s);
 
-    // --- GOTO ---
-    if (tok === 'GOTO') {
-      this.gotoLineNumber(Number(s.substring(4).trim()));
-      return true;
-    }
-
-    // --- GOSUB / RETURN ---
     if (tok === 'GOSUB') {
       const n = Number(s.substring(6).trim());
       this.callStack.push(this.pc + 1);
       this.gotoLineNumber(n);
       return true;
     }
+
     if (tok === 'RETURN') {
       const ret = this.callStack.pop();
       if (ret === undefined) throw new Error('RETURN with empty stack');
@@ -228,7 +242,6 @@ export class BasicInterpreter {
       return true;
     }
 
-    // --- FOR / NEXT ---
     if (tok === 'FOR') {
       const m = s.match(/^FOR\s+([A-Za-z][A-Za-z0-9_]*)\s*=\s*(.+)\s+TO\s+(.+?)(?:\s+STEP\s+(.+))?$/i);
       if (!m) throw new Error('Bad FOR: ' + s);
@@ -240,6 +253,7 @@ export class BasicInterpreter {
       this.forStack.push({ varName: v, end, step, returnLineIdx: this.pc });
       return true;
     }
+
     if (tok === 'NEXT') {
       const m = s.match(/^NEXT\s*([A-Za-z][A-Za-z0-9_]*)?/i);
       const name = m && m[1] ? m[1].toUpperCase() : undefined;
@@ -257,7 +271,6 @@ export class BasicInterpreter {
       return true;
     }
 
-    // --- DIM ---
     if (tok === 'DIM') {
       const rest = s.substring(3).trim();
       const m = rest.match(/([A-Za-z][A-Za-z0-9_]*)(\$?)[\s]*\(\s*(.+)\s*\)/i);
@@ -270,7 +283,6 @@ export class BasicInterpreter {
       return true;
     }
 
-    // --- POKE ---
     if (tok === 'POKE') {
       const m = s.match(/^POKE\s+(.+?),\s*(.+)$/i);
       if (!m) throw new Error('Bad POKE: ' + s);
@@ -280,7 +292,6 @@ export class BasicInterpreter {
       return true;
     }
 
-    // --- USR call ---
     if (/^USR\s*\(/i.test(s)) {
       this.evalNumeric(s.replace(/^USR/i, 'USR'));
       return true;
@@ -300,6 +311,7 @@ export class BasicInterpreter {
     if (name.endsWith('$')) {
       const v = this.evalString(rhs);
       this.stringVars.set(name, v);
+      console.log(`[ASSIGN] ${name} = "${v}"`);
     } else {
       const arrm = name.match(/^([A-Za-z][A-Za-z0-9_]*)\s*\(\s*([^\)]+)\s*\)$/i);
       if (arrm) {
@@ -308,9 +320,11 @@ export class BasicInterpreter {
         const arr = this.numericArrays.get(arrName) ?? [];
         arr[idx] = this.evalNumeric(rhs);
         this.numericArrays.set(arrName, arr);
+        console.log(`[ASSIGN] ${arrName}(${idx}) = ${arr[idx]}`);
       } else {
         const v = this.evalNumeric(rhs);
         this.numericVars.set(name, v);
+        console.log(`[ASSIGN] ${name} = ${v}`);
       }
     }
     return true;
@@ -331,13 +345,20 @@ export class BasicInterpreter {
     const out: string[] = [];
     for (const p of parts) {
       let val: string;
-      if (p.startsWith('"')) val = this.evalString(p);
-      else if (p.endsWith('$')) val = this.stringVars.get(p.toUpperCase()) ?? '';
-      else if (/\b[A-Za-z][A-Za-z0-9_]*\b/.test(p)) val = String(this.numericVars.get(p.toUpperCase()) ?? 0);
-      else val = String(this.evalNumeric(p));
+      if (p.startsWith('"')) {
+        val = this.evalString(p);
+      } else if (/\b[A-Za-z][A-Za-z0-9_]*\$?\b/.test(p)) {
+        if (p.endsWith('$')) val = this.stringVars.get(p.toUpperCase()) ?? '';
+        else val = String(this.numericVars.get(p.toUpperCase()) ?? 0);
+      } else {
+        val = String(this.evalNumeric(p));
+      }
+      console.log(`[PRINT] Part: "${p}" => "${val}"`);
       out.push(val);
     }
-    return out.join('');
+    const finalOut = out.join(' ');
+    console.log(`[PRINT] Final output: "${finalOut}"`);
+    return finalOut;
   }
 
   async runAll(): Promise<void> {
