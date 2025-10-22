@@ -120,24 +120,45 @@ evalNumeric(expr: string): number {
     }
   }
 
-  private evalCondition(cond: string): boolean {
-    if (!cond) return false;
-    let c = cond.replace(/<>/g, '!=');
-    c = c.replace(/RND\s*\(/gi, 'this.runtime.rnd(');
-    c = c.replace(/PEEK\s*\(/gi, 'this.runtime.peek(');
-    c = c.replace(/\b([A-Za-z][A-Za-z0-9_]*)\b/g, (m) => {
-      const up = m.toUpperCase();
-      if (this.numericVars.has(up)) return String(this.numericVars.get(up));
-      return m;
-    });
-    try {
-      const fn = new Function('return (' + c + ');');
-      return Boolean(fn.call(this));
-    } catch {
-      return false;
-    }
-  }
 
+private evalCondition(cond: string): boolean {
+  if (!cond) return false;
+
+  console.log('[evalCondition] Original condition:', cond);
+
+  // Normalizza gli operatori BASIC → JS
+  let e = cond
+    .replace(/<>/g, '!=')
+    .replace(/=/g, '==') // trasforma "=" in "=="
+    .replace(/==+/g, '==') // evita casi "===", "===="
+    .replace(/RND\s*\(/gi, 'this.runtime.rnd(')
+    .replace(/PEEK\s*\(/gi, 'this.runtime.peek(');
+
+  // Sostituisci le variabili numeriche
+  e = e.replace(/\b([A-Za-z][A-Za-z0-9_]*)\b/g, (m) => {
+    const up = m.toUpperCase();
+    if (this.numericVars.has(up)) {
+      const val = this.numericVars.get(up) ?? 0;
+      console.log(`[evalCondition] Replace ${up} -> ${val}`);
+      return String(val);
+    }
+    return m;
+  });
+
+  console.log('[evalCondition] After replacements:', e);
+
+  try {
+    const fn = new Function('return (' + e + ');');
+    const result = Boolean(fn.call(this));
+    console.log('[evalCondition] Evaluated result:', result);
+    return result;
+  } catch (err) {
+    console.warn('[evalCondition] Error evaluating:', e, err);
+    return false;
+  }
+}
+
+  
   private async execStatement(stmt: string): Promise<boolean> {
     const s = stmt.trim();
     if (!s) return true;
