@@ -129,12 +129,20 @@ private evalCondition(cond: string): boolean {
   // Normalizza gli operatori BASIC → JS
   let e = cond
     .replace(/<>/g, '!=')
-    .replace(/=/g, '==') // trasforma "=" in "=="
-    .replace(/==+/g, '==') // evita casi "===", "===="
+    .replace(/=/g, '==')
+    .replace(/==+/g, '==')
     .replace(/RND\s*\(/gi, 'this.runtime.rnd(')
     .replace(/PEEK\s*\(/gi, 'this.runtime.peek(');
 
-  // Sostituisci le variabili numeriche
+  // 🔹 Sostituisci variabili stringa ($)
+  e = e.replace(/\b([A-Za-z][A-Za-z0-9_]*)\$/g, (m, v) => {
+    const up = v.toUpperCase();
+    const val = this.stringVars.get(up + '$') ?? '';
+    console.log(`[evalCondition] Replace ${up}$ -> "${val}"`);
+    return JSON.stringify(val);
+  });
+
+  // 🔹 Sostituisci variabili numeriche
   e = e.replace(/\b([A-Za-z][A-Za-z0-9_]*)\b/g, (m) => {
     const up = m.toUpperCase();
     if (this.numericVars.has(up)) {
