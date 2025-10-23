@@ -139,7 +139,7 @@ private evalCondition(cond: string): boolean {
 
   // Trasforma = in ==
   c = c.replace(/=/g, '==').replace(/==+/g, '==');
-  c = c.replace(/<==/g, '==').replace(/<==+/g, '<=');
+  c = c.replace(/<==/g, '<=').replace(/<==+/g, '<=');
   console.log('[evalCondition] After replacements:', c);
 
   try {
