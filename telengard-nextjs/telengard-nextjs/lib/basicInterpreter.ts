@@ -293,24 +293,43 @@ private evalCondition(cond: string): boolean {
     return finalOut;
   }
 
-  async runAll(): Promise<void> {
+
+
+async runAll(): Promise<void> {
     while (true) {
       if (this.pc < 0 || this.pc >= this.lines.length) break;
       const line = this.lines[this.pc];
+      
       const parts: string[] = [];
-      let cur = '', inq = false;
-      for (let i = 0; i < line.raw.length; i++) {
-        const ch = line.raw[i];
-        if (ch === '"') { inq = !inq; cur += ch; continue; }
-        if (ch === ':' && !inq) { parts.push(cur.trim()); cur = ''; continue; }
-        cur += ch;
+      
+      // Estrai il primo token per decidere se bypassare la suddivisione
+      const firstToken = line.raw.split(/\s+/)[0].toUpperCase();
+      
+      // ✅ NUOVA LOGICA: Se la riga inizia con IF, GOSUB, FOR, GOTO (o altri comandi 
+      //    che gestiscono la sequenza), prendi l'intera riga come un unico comando.
+      //    Questo impedisce che vengano eseguiti comandi multipli sulla stessa riga
+      //    dopo l'IF se la condizione è falsa.
+      if (['IF', 'GOSUB', 'GOTO'].includes(firstToken)) {
+        parts.push(line.raw);
+      } else {
+        // Logica di suddivisione ESISTENTE per comandi separati da ':'
+        let cur = '', inq = false;
+        for (let i = 0; i < line.raw.length; i++) {
+          const ch = line.raw[i];
+          if (ch === '"') { inq = !inq; cur += ch; continue; }
+          if (ch === ':' && !inq) { parts.push(cur.trim()); cur = ''; continue; }
+          cur += ch;
+        }
+        if (cur.trim()) parts.push(cur.trim());
       }
-      if (cur.trim()) parts.push(cur.trim());
+      
       for (const p of parts) {
         const ok = await this.execStatement(p);
-        if (!ok) return;
+        if (!ok) return; // Se execStatement restituisce 'false' (es. END/STOP), ferma tutto
       }
       this.pc++;
     }
   }
+
+
 }
