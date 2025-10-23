@@ -111,33 +111,50 @@ export class BasicInterpreter {
     }
   }
 
-  private evalCondition(cond: string): boolean {
-    if (!cond) return false;
-    let c = cond.trim().replace(/<>/g, '!=');
-    // sostituisci stringhe e numeri
-    c = c.replace(/\b([A-Za-z][A-Za-z0-9_]*)\$/g, (m, v) => {
-      const val = this.stringVars.get(v.toUpperCase()) ?? '';
-      return JSON.stringify(val);
-    });
-    c = c.replace(/\b([A-Za-z][A-Za-z0-9_]*)\b/g, (m) => {
-      const up = m.toUpperCase();
-      if (this.numericVars.has(up)) return String(this.numericVars.get(up));
-      return m;
-    });
-    c = c.replace(/=/g, '==');
-    console.log('[evalCondition] Original condition:', cond);
-    console.log('[evalCondition] After replacements:', c);
-    try {
-      const fn = new Function(`return (${c});`);
-      const res = Boolean(fn.call(this));
-      console.log('[evalCondition] Evaluated result:', res);
-      return res;
-    } catch (err) {
-      console.log('[evalCondition] Error evaluating:', c, err);
-      return false;
-    }
-  }
+private evalCondition(cond: string): boolean {
+  if (!cond) return false;
+  console.log('[evalCondition] Original condition:', cond);
 
+  // Normalizza operatori BASIC -> JS (<> -> !=)
+  let c = cond.trim().replace(/<>/g, '!=');
+
+  // Prima sostituiamo le variabili stringa (quelle con $)
+  c = c.replace(/\b([A-Za-z][A-Za-z0-9_]*)\$/g, (m, name) => {
+    const key = name.toUpperCase() + '$';               // IMPORTANT: include the trailing $
+    const val = this.stringVars.get(key) ?? '';
+    console.log(`[evalCondition] Replace ${key} -> ${JSON.stringify(val)}`);
+    return JSON.stringify(val);                         // produce a JS string literal, es. "\"A\""
+  });
+
+  // Poi sostituiamo le variabili numeriche
+  c = c.replace(/\b([A-Za-z][A-Za-z0-9_]*)\b/g, (m) => {
+    const up = m.toUpperCase();
+    if (this.numericVars.has(up)) {
+      const v = this.numericVars.get(up) ?? 0;
+      console.log(`[evalCondition] Replace ${up} -> ${v}`);
+      return String(v);
+    }
+    return m;
+  });
+
+  // Trasforma = in ==
+  c = c.replace(/=/g, '==').replace(/==+/g, '==');
+
+  console.log('[evalCondition] After replacements:', c);
+
+  try {
+    const fn = new Function('return (' + c + ');');
+    const res = Boolean(fn.call(this));
+    console.log('[evalCondition] Evaluated result:', res);
+    return res;
+  } catch (err) {
+    console.warn('[evalCondition] Error evaluating:', c, err);
+    return false;
+  }
+}
+
+
+  
   private async execStatement(stmt: string): Promise<boolean> {
     const s = stmt.trim();
     if (!s) return true;
