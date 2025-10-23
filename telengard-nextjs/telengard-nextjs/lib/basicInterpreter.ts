@@ -200,7 +200,7 @@ private evalCondition(cond: string): boolean {
 
     // 🔹 NUOVA VERSIONE DELL'IF COMPLETA
     if (tok === 'IF') {
-      const m = s.match(/^IF\s+(.+)\s+THEN\s+(.+)$/i);
+      const m = s.match(/^IF\s+(.+)\s+THEN\s+(.*)$/i);
       if (!m) return true;
 
       const condExpr = m[1].trim();
