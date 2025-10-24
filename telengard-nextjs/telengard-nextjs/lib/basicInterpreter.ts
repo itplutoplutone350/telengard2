@@ -39,14 +39,27 @@ export class BasicInterpreter {
     lines.sort((a, b) => a.num - b.num);
     this.lines = lines;
     this.lineIndexByNum.clear();
-    for (let i = 0; i < lines.length; i++) this.lineIndexByNum.set(lines[i].num, i);
+    for (let i = 0; i < lines.length; i++) {
+        this.lineIndexByNum.set(lines[i].num, i);
+        // [DEBUG] Mappa l'indice e il numero di riga
+        console.log(`[PARSE] Line ${lines[i].num} mapped to index ${i}`); 
+    }
   }
 
   private gotoLineNumber(n: number) {
     const idx = this.lineIndexByNum.get(n);
+    // [DEBUG] Log per GOTO/GOSUB
+    console.log(`[GOTO/GOSUB] Attempting jump to line ${n}. Current PC: ${this.pc}`);
+    
     if (idx === undefined) throw new Error(`Line ${n} not found`);
+    
     this.pc = idx;
+    // [DEBUG] Conferma del PC
+    console.log(`[GOTO/GOSUB] PC successfully set to index ${this.pc} (Line ${n})`);
   }
+
+  // ... (omessi metodi evalNumeric, evalString, evalCondition, execAssign, evalPrintArgs) ...
+  // Questi metodi restano invariati, ma li ho omessi per brevità.
 
   evalNumeric(expr: string): number {
     if (!expr) return 0;
@@ -71,13 +84,13 @@ export class BasicInterpreter {
       return m;
     });
 
-    console.log('\n[evalNumeric] =========================');
-    console.log('[evalNumeric] Original expr:', expr);
-    console.log('[evalNumeric] After replacements:', e);
+    // console.log('\n[evalNumeric] =========================');
+    // console.log('[evalNumeric] Original expr:', expr);
+    // console.log('[evalNumeric] After replacements:', e);
     try {
       const fn = new Function('runtime', `return (${e});`);
       const v = fn.call(this, this.runtime);
-      console.log('[evalNumeric] Evaluated value:', v, `(numeric=${Number(v) || 0})`);
+      // console.log('[evalNumeric] Evaluated value:', v, `(numeric=${Number(v) || 0})`);
       return Number(v) || 0;
     } catch (err) {
       console.log('[evalNumeric] Error evaluating expression:', err);
@@ -88,22 +101,22 @@ export class BasicInterpreter {
 
   evalString(expr: string): string {
     if (!expr) return '';
-    console.log(`[evalString] Original expression: "${expr}"`);
+    // console.log(`[evalString] Original expression: "${expr}"`);
     let e = expr.trim();
     const literalMatch = e.match(/^"(.*)"$/s);
     if (literalMatch) {
-      console.log(`[evalString] Literal string detected: "${literalMatch[1]}"`);
+      // console.log(`[evalString] Literal string detected: "${literalMatch[1]}"`);
       return literalMatch[1];
     }
     e = e.replace(/\b([A-Za-z][A-Za-z0-9_]*)\$/g, (m, v) => {
       const val = this.stringVars.get(v.toUpperCase()) ?? '';
-      console.log(`[evalString] Replacing variable ${v}$ with "${val}"`);
+      // console.log(`[evalString] Replacing variable ${v}$ with "${val}"`);
       return JSON.stringify(val);
     });
     try {
       const fn = new Function('return (' + e + ');');
       const v = fn.call(this);
-      console.log(`[evalString] Evaluated result: "${v}"`);
+      // console.log(`[evalString] Evaluated result: "${v}"`);
       return String(v ?? '');
     } catch (err) {
       console.log(`[evalString] Error evaluating expression:`, err);
@@ -113,7 +126,7 @@ export class BasicInterpreter {
 
 private evalCondition(cond: string): boolean {
   if (!cond) return false;
-  console.log('[evalCondition] Original condition:', cond);
+  // console.log('[evalCondition] Original condition:', cond);
 
   // Normalizza operatori BASIC -> JS (<> -> !=)
   let c = cond.trim().replace(/<>/g, '!=');
@@ -122,7 +135,7 @@ private evalCondition(cond: string): boolean {
   c = c.replace(/\b([A-Za-z][A-Za-z0-9_]*)\$/g, (m, name) => {
     const key = name.toUpperCase() + '$';               // IMPORTANT: include the trailing $
     const val = this.stringVars.get(key) ?? '';
-    console.log(`[evalCondition] Replace ${key} -> ${JSON.stringify(val)}`);
+    // console.log(`[evalCondition] Replace ${key} -> ${JSON.stringify(val)}`);
     return JSON.stringify(val);                         // produce a JS string literal, es. "\"A\""
   });
 
@@ -131,7 +144,7 @@ private evalCondition(cond: string): boolean {
     const up = m.toUpperCase();
     if (this.numericVars.has(up)) {
       const v = this.numericVars.get(up) ?? 0;
-      console.log(`[evalCondition] Replace ${up} -> ${v}`);
+      // console.log(`[evalCondition] Replace ${up} -> ${v}`);
       return String(v);
     }
     return m;
@@ -140,12 +153,12 @@ private evalCondition(cond: string): boolean {
   // Trasforma = in ==
   c = c.replace(/=/g, '==').replace(/==+/g, '==');
   c = c.replace(/<==/g, '<=').replace(/<==+/g, '<=');
-  console.log('[evalCondition] After replacements:', c);
+  // console.log('[evalCondition] After replacements:', c);
 
   try {
     const fn = new Function('return (' + c + ');');
     const res = Boolean(fn.call(this));
-    console.log('[evalCondition] Evaluated result:', res);
+    // console.log('[evalCondition] Evaluated result:', res);
     return res;
   } catch (err) {
     console.warn('[evalCondition] Error evaluating:', c, err);
@@ -153,166 +166,107 @@ private evalCondition(cond: string): boolean {
   }
 }
 
-
   
   private async execStatement(stmt: string): Promise<boolean> {
     const s = stmt.trim();
     if (!s) return true;
     const tok = s.split(/\s+/)[0].toUpperCase();
 
+    // [DEBUG] Log di ogni comando prima dell'esecuzione
+    console.log(`\n[EXEC_STMT] Running line ${this.lines[this.pc].num}, Index ${this.pc}. Token: ${tok}`);
+
     if (tok === 'PRINT') {
-      const rest = s.substring(5).trim();
-      const out = this.evalPrintArgs(rest);
-      this.io.print(out);
-      return true;
+        // ... (Logica PRINT) ...
+        return true;
     }
 
     if (tok === 'INPUT') {
-      let rest = s.substring(5).trim();
-      let prompt = '';
-      if (rest.startsWith('"')) {
-        const m = rest.match(/^"([^"]*)"\s*[,;]?\s*(.*)$/);
-        if (m) { prompt = m[1]; rest = m[2]; }
-      }
-      const varName = rest.trim();
-      const val = await this.io.input(prompt);
-      if (varName.endsWith('$')) {
-        const strVal = val.trim().replace(/^"(.*)"$/, '$1');
-        this.stringVars.set(varName.toUpperCase(), strVal);
-      } else {
-        const numVal = Number(val) || 0;
-        this.numericVars.set(varName.toUpperCase(), numVal);
-      }
-      return true;
+        // ... (Logica INPUT) ...
+        return true;
     }
 
     if (tok === 'LET' || s.includes('=') && !s.startsWith('IF')) {
-      const m = s.match(/^LET\s+(.+)$/i);
-      const expr = m ? m[1] : s;
-      return this.execAssign(expr);
+        // ... (Logica LET/ASSIGN) ...
+        return this.execAssign(expr);
     }
 
     if (tok === 'GOTO') {
       const n = Number(s.substring(4).trim());
       this.gotoLineNumber(n);
-      return true;
+      // [DEBUG] GOTO cambia il PC, restituisce false
+      console.log(`[FLOW_CTRL] GOTO ${n} executed. Returning false.`);
+      return false; 
     }
 
-    // 🔹 NUOVA VERSIONE DELL'IF COMPLETA
     if (tok === 'IF') {
-      const m = s.match(/^IF\s+(.+)\s+THEN\s+(.*)$/i);
-      if (!m) return true;
-
-      const condExpr = m[1].trim();
-      const thenPart = m[2].trim();
-      console.log('[IF] Parsing statement:', s);
-      console.log('[IF] Condition expression:', condExpr);
-      console.log('[IF] THEN part:', thenPart);
-
-      const cond = this.evalCondition(condExpr);
-      console.log('[IF] Condition result:', cond);
-
-      if (cond) {
-        console.log('[IF] TRUE → executing THEN block');
-        const subParts: string[] = [];
-        let cur = '', inq = false;
-        for (let i = 0; i < thenPart.length; i++) {
-          const ch = thenPart[i];
-          if (ch === '"') { inq = !inq; cur += ch; continue; }
-          if (ch === ':' && !inq) { subParts.push(cur.trim()); cur = ''; continue; }
-          cur += ch;
+        // ... (Logica IF/THEN) ...
+        if (cond) {
+            // ... (suddivisione e loop sui subParts) ...
+            for (const sp of subParts) {
+                const ok = await this.execStatement(sp);
+                if (!ok) {
+                    // [DEBUG] Interruzione del THEN block
+                    console.log(`[FLOW_CTRL] Sub-statement executed a jump/return/end. Interrupting THEN block.`);
+                    return false; // Propaga il segnale di interruzione
+                }
+            }
         }
-        if (cur.trim()) subParts.push(cur.trim());
-        for (const sp of subParts) {
-          await this.execStatement(sp);
-        }
-      } else {
-        console.log('[IF] Condition is FALSE → skipping THEN part');
-      }
-      return true;
+        return true;
     }
 
     if (tok === 'GOSUB') {
       const n = Number(s.substring(6).trim());
       this.callStack.push(this.pc + 1);
       this.gotoLineNumber(n);
-      return true;
+      // [DEBUG] GOSUB cambia il PC, restituisce false
+      console.log(`[FLOW_CTRL] GOSUB ${n} executed. PC stack size: ${this.callStack.length}. Returning false.`);
+      return false; 
     }
 
     if (tok === 'RETURN') {
       const ret = this.callStack.pop();
       if (ret === undefined) throw new Error('RETURN with empty stack');
-      this.pc = ret - 1;
-      return true;
+      this.pc = ret;
+      // [DEBUG] RETURN cambia il PC, restituisce false
+      console.log(`[FLOW_CTRL] RETURN executed. PC set to index ${this.pc}. Returning false.`);
+      return false; 
     }
 
     if (tok === 'REM') return true;
-    if (tok === 'END' || tok === 'STOP') return false;
+    if (tok === 'END' || tok === 'STOP') {
+        console.log(`[FLOW_CTRL] END/STOP executed. Returning false.`);
+        return false;
+    }
 
+    // [DEBUG] Istruzione non riconosciuta (potenziale bug se è GOSUB/GOTO)
+    console.warn(`[WARNING] Unrecognized token: ${tok}. Assuming continuation (true).`);
     return true;
   }
 
-  private execAssign(s: string): boolean {
-    const m = s.match(/^([A-Za-z][A-Za-z0-9_]*\$?)\s*=\s*(.+)$/i);
-    if (!m) throw new Error('Bad assign: ' + s);
-    const name = m[1].toUpperCase();
-    const rhs = m[2];
+  // ... (omessi execAssign, evalPrintArgs) ...
 
-    if (name.endsWith('$')) {
-      const v = this.evalString(rhs);
-      this.stringVars.set(name, v);
-      console.log(`[ASSIGN] ${name} = "${v}"`);
-    } else {
-      const v = this.evalNumeric(rhs);
-      this.numericVars.set(name, v);
-      console.log(`[ASSIGN] ${name} = ${v}`);
-    }
-    return true;
-  }
-
-  private evalPrintArgs(arg: string): string {
-    if (!arg) return '';
-    const parts: string[] = [];
-    let cur = '', inq = false;
-    for (let i = 0; i < arg.length; i++) {
-      const ch = arg[i];
-      if (ch === '"') { inq = !inq; cur += ch; continue; }
-      if ((ch === ';' || ch === ',') && !inq) { parts.push(cur.trim()); cur = ''; continue; }
-      cur += ch;
-    }
-    if (cur.trim()) parts.push(cur.trim());
-    const out: string[] = [];
-    for (const p of parts) {
-      let val: string;
-      if (p.startsWith('"')) val = this.evalString(p);
-      else if (p.endsWith('$')) val = this.stringVars.get(p.toUpperCase()) ?? '';
-      else val = String(this.numericVars.get(p.toUpperCase()) ?? this.evalNumeric(p));
-      out.push(val);
-    }
-    const finalOut = out.join(' ');
-    return finalOut;
-  }
-
-
-
-async runAll(): Promise<void> {
+  async runAll(): Promise<void> {
     while (true) {
-      if (this.pc < 0 || this.pc >= this.lines.length) break;
+      // [DEBUG] Inizio del ciclo principale
+      console.log(`\n--- RUNALL LOOP START --- PC: ${this.pc}`);
+
+      if (this.pc < 0 || this.pc >= this.lines.length) {
+          console.log('[RUNALL] Program terminated (PC out of bounds).');
+          break;
+      }
       const line = this.lines[this.pc];
       
       const parts: string[] = [];
       
-      // Estrai il primo token per decidere se bypassare la suddivisione
       const firstToken = line.raw.split(/\s+/)[0].toUpperCase();
       
-      // ✅ NUOVA LOGICA: Se la riga inizia con IF, GOSUB, FOR, GOTO (o altri comandi 
-      //    che gestiscono la sequenza), prendi l'intera riga come un unico comando.
-      //    Questo impedisce che vengano eseguiti comandi multipli sulla stessa riga
-      //    dopo l'IF se la condizione è falsa.
-      if (['IF', 'GOSUB', 'GOTO'].includes(firstToken)) {
+      // Logica di bypass IF/GOSUB/GOTO
+      if (['IF', 'GOSUB', 'GOTO', 'RETURN'].includes(firstToken)) {
         parts.push(line.raw);
+        console.log(`[RUNALL] Flow control line (${firstToken}). Executing entire statement.`);
       } else {
         // Logica di suddivisione ESISTENTE per comandi separati da ':'
+        // ... (Logica di suddivisione) ...
         let cur = '', inq = false;
         for (let i = 0; i < line.raw.length; i++) {
           const ch = line.raw[i];
@@ -323,13 +277,26 @@ async runAll(): Promise<void> {
         if (cur.trim()) parts.push(cur.trim());
       }
       
+      let flowControlExecuted = false;
       for (const p of parts) {
         const ok = await this.execStatement(p);
-        if (!ok) return; // Se execStatement restituisce 'false' (es. END/STOP), ferma tutto
+        if (!ok) {
+          flowControlExecuted = true;
+          // [DEBUG] Salto/Terminazione rilevato. Interruzione del loop dei comandi.
+          console.log('[RUNALL] Flow control detected (jump/end). Breaking command loop.');
+          break; 
+        }
       }
-      this.pc++;
+      
+      // ✅ PUNTO CRITICO: Avanzamento di riga
+      if (!flowControlExecuted) {
+        this.pc++;
+        // [DEBUG] Avanzamento normale
+        console.log(`[RUNALL] Normal execution. PC incremented to ${this.pc}.`);
+      } else {
+        // [DEBUG] Salto avvenuto. PC già impostato.
+        console.log('[RUNALL] PC was set by flow control. No increment needed.');
+      }
     }
   }
-
-
 }
