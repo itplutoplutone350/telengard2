@@ -14,7 +14,9 @@ export class BasicInterpreter {
   forStack: { varName: string; end: number; step: number; returnLineIdx: number }[] = [];
   runtime: TelengardRuntime;
   io: RuntimeIO;
-  private inputResolver: ((v: string) => void) | null = null;
+  
+  // ✅ MODIFICA 1a: La proprietà 'inputResolver' può essere null per l'azzeramento.
+  private inputResolver: ((v: string) => void) | null = null; 
 
   constructor(source: string, io: RuntimeIO) {
     this.io = io;
@@ -22,7 +24,8 @@ export class BasicInterpreter {
     this.parse(source);
   }
 
-  setInputResolver(res: (v: string) => void) { this.inputResolver = res; }
+  // ✅ MODIFICA 1b: Il metodo 'setInputResolver' accetta anche 'null' (risolve il Type Error).
+  setInputResolver(res: ((v: string) => void) | null) { this.inputResolver = res; }
   getInputResolver() { return this.inputResolver; }
 
   parse(source: string) {
@@ -62,16 +65,13 @@ evalNumeric(expr: string): number {
     if (!expr) return 0;
     let e = expr.trim();
 
-    // Sostituisci RND(x) con la logica corretta (da 1 a X)
+    // Correzione RND(x): genera interi da 1 a X
     e = e.replace(/RND\s*\(([^)]*)\)/gi, (_m, arg) => {
-      const val = this.evalNumeric(arg); // Qui 'val' è il limite superiore (es. 5)
-      
-      // ✅ NUOVA FORMULA: Math.floor(random * val) + 1 
-      //    Se random è [0, 1) e val è 5: 
-      //    Risultato sarà [0, 4] + 1, cioè [1, 5]
+      const val = this.evalNumeric(arg); 
+      // Formula: Math.floor(random * val) + 1  => Range [1, val]
       const r = Math.floor(this.runtime.rnd() * val) + 1; 
       
-      console.log(`[RND] Evaluated RND(${val}) => ${r}`); // Mantieni il log di debug
+      console.log(`[RND] Evaluated RND(${val}) => ${r}`); 
       return String(r);
     });
 
@@ -171,7 +171,8 @@ private evalCondition(cond: string): boolean {
       return true;
     }
 
-        if (tok === 'INPUT') {
+    // ✅ MODIFICA 2: Blocco INPUT corretto con logica Promise e reset del resolver
+    if (tok === 'INPUT') {
       let rest = s.substring(5).trim();
       let prompt = '';
       if (rest.startsWith('"')) {
@@ -183,10 +184,10 @@ private evalCondition(cond: string): boolean {
       // Crea una Promise per mettere in pausa l'interprete
       await new Promise<void>((resolve) => {
         
-        // 1. Definisce la funzione che processerà e sbloccherà l'input
+        // Definisce la funzione che verrà chiamata dall'esterno (io)
         const resolverFunction = (val: string) => {
           
-          // Assegna il valore alla variabile (N$ o A$)
+          // Assegna il valore alla variabile
           if (varName.endsWith('$')) {
             const strVal = val.trim().replace(/^"(.*)"$/, '$1');
             this.stringVars.set(varName.toUpperCase(), strVal);
@@ -195,26 +196,22 @@ private evalCondition(cond: string): boolean {
             this.numericVars.set(varName.toUpperCase(), numVal);
           }
           
-          // 2. Risolve la Promise, sbloccando l'await
+          // Risolve la Promise, sbloccando l'await
           resolve(); 
           
-          // 3. ✅ CRITICO: Azzera il resolver per permettere al prossimo INPUT di funzionare
+          // 🔑 Azzeramento CRITICO: permette al prossimo INPUT di impostare il suo resolver
           this.setInputResolver(null); 
         };
         
-        // 4. Imposta il resolver globale che verrà chiamato dall'ambiente esterno (io)
+        // Imposta il resolver globale (che l'ambiente esterno userà)
         this.setInputResolver(resolverFunction); 
         
-        // 5. Richiedi l'input all'utente (visualizza il prompt)
-        //    (Uso this.io.print come da tuo codice, presumendo che this.io.input sia solo per l'evento)
-        //    Se this.io.input(prompt) deve ANCHE mostrare il prompt, modificalo di conseguenza.
+        // Visualizza il prompt per l'utente
         this.io.print(prompt); 
       });
 
       return true;
     }
-
-    
 
     if (tok === 'LET' || s.includes('=') && !s.startsWith('IF')) {
       const m = s.match(/^LET\s+(.+)$/i);
@@ -251,7 +248,7 @@ private evalCondition(cond: string): boolean {
             for (const sp of subParts) {
                 const ok = await this.execStatement(sp);
                 if (!ok) {
-                    // [DEBUG] Interruzione del THEN block
+                    // [DEBUG] Interruzione del THEN block (salto/END/RETURN)
                     console.log(`[FLOW_CTRL] Sub-statement executed a jump/return/end. Interrupting THEN block.`);
                     return false; // Propaga il segnale di interruzione
                 }
@@ -331,53 +328,4 @@ private evalCondition(cond: string): boolean {
   async runAll(): Promise<void> {
     while (true) {
       // [DEBUG] Inizio del ciclo principale
-      console.log(`\n--- RUNALL LOOP START --- PC: ${this.pc}`);
-      
-      if (this.pc < 0 || this.pc >= this.lines.length) {
-          console.log('[RUNALL] Program terminated (PC out of bounds).');
-          break;
-      }
-      const line = this.lines[this.pc];
-      
-      const parts: string[] = [];
-      
-      const firstToken = line.raw.split(/\s+/)[0].toUpperCase();
-      
-      // Logica di bypass IF/GOSUB/GOTO
-      if (['IF', 'GOSUB', 'GOTO', 'RETURN'].includes(firstToken)) {
-        parts.push(line.raw);
-      } else {
-        // Logica di suddivisione ESISTENTE per comandi separati da ':'
-        let cur = '', inq = false;
-        for (let i = 0; i < line.raw.length; i++) {
-          const ch = line.raw[i];
-          if (ch === '"') { inq = !inq; cur += ch; continue; }
-          if (ch === ':' && !inq) { parts.push(cur.trim()); cur = ''; continue; }
-          cur += ch;
-        }
-        if (cur.trim()) parts.push(cur.trim());
-      }
-      
-      let flowControlExecuted = false;
-      for (const p of parts) {
-        const ok = await this.execStatement(p);
-        if (!ok) {
-          flowControlExecuted = true;
-          // [DEBUG] Salto/Terminazione rilevato. Interruzione del loop dei comandi.
-          console.log('[RUNALL] Flow control detected (jump/end). Breaking command loop.');
-          break; 
-        }
-      }
-      
-      // ✅ PUNTO CRITICO: Avanzamento di riga
-      if (!flowControlExecuted) {
-        this.pc++;
-        // [DEBUG] Avanzamento normale
-        console.log(`[RUNALL] Normal execution. PC incremented to ${this.pc}.`);
-      } else {
-        // [DEBUG] Salto avvenuto. PC già impostato.
-        console.log('[RUNALL] PC was set by flow control. No increment needed.');
-      }
-    }
-  }
-}
+      console.log(`\n--- RUNALL LOOP START --- PC
