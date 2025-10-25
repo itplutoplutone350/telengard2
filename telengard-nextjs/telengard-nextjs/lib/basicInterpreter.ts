@@ -171,7 +171,7 @@ private evalCondition(cond: string): boolean {
       return true;
     }
 
-    if (tok === 'INPUT') {
+        if (tok === 'INPUT') {
       let rest = s.substring(5).trim();
       let prompt = '';
       if (rest.startsWith('"')) {
@@ -179,16 +179,42 @@ private evalCondition(cond: string): boolean {
         if (m) { prompt = m[1]; rest = m[2]; }
       }
       const varName = rest.trim();
-      const val = await this.io.input(prompt);
-      if (varName.endsWith('$')) {
-        const strVal = val.trim().replace(/^"(.*)"$/, '$1');
-        this.stringVars.set(varName.toUpperCase(), strVal);
-      } else {
-        const numVal = Number(val) || 0;
-        this.numericVars.set(varName.toUpperCase(), numVal);
-      }
+      
+      // Crea una Promise per mettere in pausa l'interprete
+      await new Promise<void>((resolve) => {
+        
+        // 1. Definisce la funzione che processerà e sbloccherà l'input
+        const resolverFunction = (val: string) => {
+          
+          // Assegna il valore alla variabile (N$ o A$)
+          if (varName.endsWith('$')) {
+            const strVal = val.trim().replace(/^"(.*)"$/, '$1');
+            this.stringVars.set(varName.toUpperCase(), strVal);
+          } else {
+            const numVal = Number(val) || 0;
+            this.numericVars.set(varName.toUpperCase(), numVal);
+          }
+          
+          // 2. Risolve la Promise, sbloccando l'await
+          resolve(); 
+          
+          // 3. ✅ CRITICO: Azzera il resolver per permettere al prossimo INPUT di funzionare
+          this.setInputResolver(null); 
+        };
+        
+        // 4. Imposta il resolver globale che verrà chiamato dall'ambiente esterno (io)
+        this.setInputResolver(resolverFunction); 
+        
+        // 5. Richiedi l'input all'utente (visualizza il prompt)
+        //    (Uso this.io.print come da tuo codice, presumendo che this.io.input sia solo per l'evento)
+        //    Se this.io.input(prompt) deve ANCHE mostrare il prompt, modificalo di conseguenza.
+        this.io.print(prompt); 
+      });
+
       return true;
     }
+
+    
 
     if (tok === 'LET' || s.includes('=') && !s.startsWith('IF')) {
       const m = s.match(/^LET\s+(.+)$/i);
