@@ -55,47 +55,35 @@ export class BasicInterpreter {
     console.log(`[GOTO/GOSUB] PC successfully set to index ${this.pc} (Line ${n})`);
   }
 
-  evalNumeric(expr: string): number {
+
+evalNumeric(expr: string): number {
     if (!expr) return 0;
     let e = expr.trim();
 
-    // HANDLE: array references like A(1) - simple substitution before other replacements
-    e = e.replace(/([A-Za-z][A-Za-z0-9_]*)\s*\(\s*([^)]+)\s*\)/g, (_m, name, idx) => {
-      const nm = name.toUpperCase();
-      const id = Math.floor(this.evalNumeric(idx));
-      const arr = this.numericArrays.get(nm) ?? [];
-      return String(arr[id] ?? 0);
-    });
-
-    // RND(n) -> evaluate inner, call runtime.rnd appropriately
-    e = e.replace(/\bRND\s*\(\s*([^\)]*)\s*\)/gi, (_m, arg) => {
-      const argTrim = (arg ?? '').trim();
-      if (!argTrim) {
-        // no arg => runtime.rnd() returns float 0..1 (assumed)
-        const rfloat = this.runtime.rnd();
-        return String(rfloat);
-      }
-      const num = Math.floor(this.evalNumeric(argTrim)) || 0;
-      if (num <= 0) return String(this.runtime.rnd()); // fallback to float
-      // Use runtime.rnd() as float if it returns float; produce integer 1..num
-      const r = Math.floor(this.runtime.rnd() * num) + 1;
-      console.log(`[RND] Evaluated RND(${num}) => ${r}`);
+    // Sostituisci RND(x) con la logica corretta (da 1 a X)
+    e = e.replace(/RND\s*\(([^)]*)\)/gi, (_m, arg) => {
+      const val = this.evalNumeric(arg); // Qui 'val' è il limite superiore (es. 5)
+      
+      // ✅ NUOVA FORMULA: Math.floor(random * val) + 1 
+      //    Se random è [0, 1) e val è 5: 
+      //    Risultato sarà [0, 4] + 1, cioè [1, 5]
+      const r = Math.floor(this.runtime.rnd() * val) + 1; 
+      
+      console.log(`[RND] Evaluated RND(${val}) => ${r}`); // Mantieni il log di debug
       return String(r);
     });
 
-    // INT, PEEK, USR and other function replacements (simple)
-    e = e.replace(/\bINT\s*\(/gi, 'Math.floor(');
-    e = e.replace(/\bPEEK\s*\(/gi, 'this.runtime.peek(');
-    e = e.replace(/\bUSR\s*\(/gi, 'this.runtime.usr(');
+    e = e.replace(/INT\s*\(/gi, 'Math.floor(');
+    e = e.replace(/PEEK\s*\(/gi, 'this.runtime.peek(');
+    e = e.replace(/USR\s*\(/gi, 'this.runtime.usr(');
 
-    // Replace numeric variables with their values
+    // sostituisci variabili numeriche
     e = e.replace(/\b([A-Za-z][A-Za-z0-9_]*)\b/g, (m) => {
       const up = m.toUpperCase();
       if (this.numericVars.has(up)) return String(this.numericVars.get(up));
       return m;
     });
-
-    // Try evaluate
+    
     try {
       const fn = new Function('runtime', `return (${e});`);
       const v = fn.call(this, this.runtime);
@@ -106,6 +94,7 @@ export class BasicInterpreter {
     }
   }
 
+  
   evalString(expr: string): string {
     if (!expr) return '';
     let e = expr.trim();
