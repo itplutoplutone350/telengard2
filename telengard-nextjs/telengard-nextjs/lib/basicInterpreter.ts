@@ -58,14 +58,20 @@ export class BasicInterpreter {
     console.log(`[GOTO/GOSUB] PC successfully set to index ${this.pc} (Line ${n})`);
   }
 
-  evalNumeric(expr: string): number {
+evalNumeric(expr: string): number {
     if (!expr) return 0;
     let e = expr.trim();
 
-    // sostituisci RND(x)
+    // Sostituisci RND(x) con la logica corretta (da 1 a X)
     e = e.replace(/RND\s*\(([^)]*)\)/gi, (_m, arg) => {
-      const val = this.evalNumeric(arg);
-      const r = Math.floor(this.runtime.rnd() * val) || 0;
+      const val = this.evalNumeric(arg); // Qui 'val' è il limite superiore (es. 5)
+      
+      // ✅ NUOVA FORMULA: Math.floor(random * val) + 1 
+      //    Se random è [0, 1) e val è 5: 
+      //    Risultato sarà [0, 4] + 1, cioè [1, 5]
+      const r = Math.floor(this.runtime.rnd() * val) + 1; 
+      
+      console.log(`[RND] Evaluated RND(${val}) => ${r}`); // Mantieni il log di debug
       return String(r);
     });
 
@@ -90,6 +96,7 @@ export class BasicInterpreter {
     }
   }
 
+  
   evalString(expr: string): string {
     if (!expr) return '';
     let e = expr.trim();
