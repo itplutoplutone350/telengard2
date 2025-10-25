@@ -344,40 +344,60 @@ evalNumeric(expr: string): number {
     return finalOut;
   }
 
+
 async runAll(): Promise<void> {
-    while (true) {
-      if (this.pc < 0 || this.pc >= this.lines.length) break;
-      const line = this.lines[this.pc];
-      
-      const parts: string[] = [];
-      
-      // Estrai il primo token per decidere se bypassare la suddivisione
-      const firstToken = line.raw.split(/\s+/)[0].toUpperCase();
-      
-      // ✅ NUOVA LOGICA: Se la riga inizia con IF, GOSUB, FOR, GOTO (o altri comandi 
-      //    che gestiscono la sequenza), prendi l'intera riga come un unico comando.
-      //    Questo impedisce che vengano eseguiti comandi multipli sulla stessa riga
-      //    dopo l'IF se la condizione è falsa.
-      if (['IF', 'GOSUB', 'GOTO'].includes(firstToken)) {
-        parts.push(line.raw);
-      } else {
-        // Logica di suddivisione ESISTENTE per comandi separati da ':'
-        let cur = '', inq = false;
-        for (let i = 0; i < line.raw.length; i++) {
-          const ch = line.raw[i];
-          if (ch === '"') { inq = !inq; cur += ch; continue; }
-          if (ch === ':' && !inq) { parts.push(cur.trim()); cur = ''; continue; }
-          cur += ch;
-        }
-        if (cur.trim()) parts.push(cur.trim());
+  while (true) {
+    console.log(`\n--- RUNALL LOOP START --- PC: ${this.pc}`);
+
+    // 🔚 Interrompi se il PC è fuori dai limiti del programma
+    if (this.pc < 0 || this.pc >= this.lines.length) {
+      console.log('[RUNALL] Program terminated (PC out of bounds).');
+      break;
+    }
+
+    const line = this.lines[this.pc];
+    const parts: string[] = [];
+    let cur = '', inq = false;
+
+    // ✅ FIX: preserva interamente le righe IF ... THEN ... : ...
+    // non suddividiamo le righe con IF, lasciamo che execStatement lo gestisca
+    if (/^\s*IF\s+/i.test(line.raw)) {
+      parts.push(line.raw.trim());
+    } else {
+      // split standard per altre righe
+      for (let i = 0; i < line.raw.length; i++) {
+        const ch = line.raw[i];
+        if (ch === '"') { inq = !inq; cur += ch; continue; }
+        if (ch === ':' && !inq) { parts.push(cur.trim()); cur = ''; continue; }
+        cur += ch;
       }
-      
-      for (const p of parts) {
-        const ok = await this.execStatement(p);
-        if (!ok) return; // Se execStatement restituisce 'false' (es. END/STOP), ferma tutto
+      if (cur.trim()) parts.push(cur.trim());
+    }
+
+    let flowControlExecuted = false;
+
+    // 🔁 Esegue ciascuna istruzione sulla riga
+    for (const p of parts) {
+      console.log(`[RUNALL] → Executing: "${p}"`);
+      const ok = await this.execStatement(p);
+
+      if (!ok) {
+        flowControlExecuted = true;
+        console.log('[RUNALL] Flow control detected (jump/end/return). Breaking command loop.');
+        break;
       }
+    }
+
+    // 🔄 Avanza alla prossima riga solo se nessun comando ha modificato il flusso
+    if (!flowControlExecuted) {
       this.pc++;
+      console.log(`[RUNALL] Normal execution. PC incremented to ${this.pc}.`);
+    } else {
+      console.log('[RUNALL] PC set by flow control. No increment needed.');
     }
   }
+
+  console.log('[RUNALL] Program finished.');
+}
 
 }
