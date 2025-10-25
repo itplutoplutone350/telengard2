@@ -1,129 +1,134 @@
-import { TelengardRuntime, RuntimeIO } from './telengardRuntime';
+// ... (codice precedente, inclusa la corretta definizione di evalCondition) ...
 
-type Line = { num: number; raw: string };
-
-export class BasicInterpreter {
-  lines: Line[] = [];
-  lineIndexByNum = new Map<number, number>();
-  numericVars = new Map<string, number>();
-  stringVars = new Map<string, string>();
-  numericArrays = new Map<string, number[]>();
-  stringArrays = new Map<string, string[]>();
-  pc = 0;
-  callStack: number[] = [];
-  forStack: { varName: string; end: number; step: number; returnLineIdx: number }[] = [];
-  runtime: TelengardRuntime;
-  io: RuntimeIO;
   
-  // ✅ CORREZIONE 1a: La proprietà 'inputResolver' accetta esplicitamente null.
-  private inputResolver: ((v: string) => void) | null = null; 
+  private async execStatement(stmt: string): Promise<boolean> {
+    const s = stmt.trim();
+    if (!s) return true;
+    const tok = s.split(/\s+/)[0].toUpperCase();
 
-  constructor(source: string, io: RuntimeIO) {
-    this.io = io;
-    this.runtime = new TelengardRuntime(io);
-    this.parse(source);
-  }
+    // [DEBUG] Log di ogni comando prima dell'esecuzione
+    const currentLine = this.lines[this.pc]?.num ?? 'N/A';
+    console.log(`\n[EXEC_STMT] Running line ${currentLine}, Index ${this.pc}. Token: ${tok}. Statement: "${s}"`);
 
-  // ✅ CORREZIONE 1b: Il metodo 'setInputResolver' accetta anche 'null' (risolve il Type Error).
-  setInputResolver(res: ((v: string) => void) | null) { this.inputResolver = res; }
-  getInputResolver() { return this.inputResolver; }
-
-  parse(source: string) {
-    const raw = source.replace(/\r/g, '');
-    const lines = raw.split('\n')
-      .map(l => l.replace(/\t/g, ' ').trim())
-      .filter(l => l.length > 0)
-      .map(l => {
-        const m = l.match(/^(\d+)\s*(.*)$/);
-        if (m) return { num: parseInt(m[1], 10), raw: m[2].trim() };
-        return null;
-      })
-      .filter(Boolean) as Line[];
-    lines.sort((a, b) => a.num - b.num);
-    this.lines = lines;
-    this.lineIndexByNum.clear();
-    for (let i = 0; i < lines.length; i++) {
-        this.lineIndexByNum.set(lines[i].num, i);
-        // [DEBUG] Mappa l'indice e il numero di riga
-        console.log(`[PARSE] Line ${lines[i].num} mapped to index ${i}`); 
+    if (tok === 'PRINT') {
+      const rest = s.substring(5).trim();
+      const out = this.evalPrintArgs(rest);
+      this.io.print(out);
+      return true;
     }
-  }
 
-  private gotoLineNumber(n: number) {
-    const idx = this.lineIndexByNum.get(n);
-    // [DEBUG] Log per GOTO/GOSUB
-    console.log(`[GOTO/GOSUB] Attempting jump to line ${n}. Current PC: ${this.pc}`);
-    
-    if (idx === undefined) throw new Error(`Line ${n} not found`);
-    
-    this.pc = idx;
-    // [DEBUG] Conferma del PC
-    console.log(`[GOTO/GOSUB] PC successfully set to index ${this.pc} (Line ${n})`);
-  }
-
-evalNumeric(expr: string): number {
-    if (!expr) return 0;
-    let e = expr.trim();
-
-    // Correzione RND(x): genera interi da 1 a X
-    e = e.replace(/RND\s*\(([^)]*)\)/gi, (_m, arg) => {
-      const val = this.evalNumeric(arg); 
-      // Formula: Math.floor(random * val) + 1  => Range [1, val]
-      const r = Math.floor(this.runtime.rnd() * val) + 1; 
+    // Blocco INPUT corretto con logica Promise e reset del resolver
+    if (tok === 'INPUT') {
+      let rest = s.substring(5).trim();
+      let prompt = '';
+      if (rest.startsWith('"')) {
+        const m = rest.match(/^"([^"]*)"\s*[,;]?\s*(.*)$/);
+        if (m) { prompt = m[1]; rest = m[2]; }
+      }
+      const varName = rest.trim();
       
-      console.log(`[RND] Evaluated RND(${val}) => ${r}`); 
-      return String(r);
-    });
+      // Crea una Promise per mettere in pausa l'interprete
+      await new Promise<void>((resolve) => {
+        
+        // Definisce la funzione che verrà chiamata dall'esterno (io)
+        const resolverFunction = (val: string) => {
+          
+          // Assegna il valore alla variabile
+          if (varName.endsWith('$')) {
+            const strVal = val.trim().replace(/^"(.*)"$/, '$1');
+            this.stringVars.set(varName.toUpperCase(), strVal);
+          } else {
+            const numVal = Number(val) || 0;
+            this.numericVars.set(varName.toUpperCase(), numVal);
+          }
+          
+          // Risolve la Promise, sbloccando l'await
+          resolve(); 
+          
+          // Azzeramento CRITICO: permette al prossimo INPUT di impostare il suo resolver
+          this.setInputResolver(null); 
+        };
+        
+        // Imposta il resolver globale (che l'ambiente esterno userà)
+        this.setInputResolver(resolverFunction); 
+        
+        // Visualizza il prompt per l'utente
+        this.io.print(prompt); 
+      });
 
-    e = e.replace(/INT\s*\(/gi, 'Math.floor(');
-    e = e.replace(/PEEK\s*\(/gi, 'this.runtime.peek(');
-    e = e.replace(/USR\s*\(/gi, 'this.runtime.usr(');
-
-    // sostituisci variabili numeriche
-    e = e.replace(/\b([A-Za-z][A-Za-z0-9_]*)\b/g, (m) => {
-      const up = m.toUpperCase();
-      if (this.numericVars.has(up)) return String(this.numericVars.get(up));
-      return m;
-    });
-    
-    try {
-      const fn = new Function('runtime', `return (${e});`);
-      const v = fn.call(this, this.runtime);
-      return Number(v) || 0;
-    } catch (err) {
-      const n = Number(e);
-      return isNaN(n) ? 0 : n;
+      return true;
     }
-  }
 
-  
-  evalString(expr: string): string {
-    if (!expr) return '';
-    let e = expr.trim();
-    const literalMatch = e.match(/^"(.*)"$/s);
-    if (literalMatch) {
-      return literalMatch[1];
+    if (tok === 'LET' || s.includes('=') && !s.startsWith('IF')) {
+      const m = s.match(/^LET\s+(.+)$/i);
+      const expr = m ? m[1] : s;
+      return this.execAssign(expr);
     }
-    e = e.replace(/\b([A-Za-z][A-Za-z0-9_]*)\$/g, (m, v) => {
-      const val = this.stringVars.get(v.toUpperCase()) ?? '';
-      return JSON.stringify(val);
-    });
-    try {
-      const fn = new Function('return (' + e + ');');
-      const v = fn.call(this);
-      return String(v ?? '');
-    } catch (err) {
-      return '';
+
+    if (tok === 'GOTO') {
+      const n = Number(s.substring(4).trim());
+      this.gotoLineNumber(n);
+      // [DEBUG] GOTO cambia il PC, restituisce false
+      console.log(`[FLOW_CTRL] GOTO ${n} executed. Returning false.`);
+      return false; 
     }
-  }
 
-private evalCondition(cond: string): boolean {
-  if (!cond) return false;
+    if (tok === 'IF') {
+        const m = s.match(/^IF\s+(.+?)\s+THEN\s+(.*)$/i);
+        if (!m) return true;
+        const condExpr = m[1].trim();
+        const thenPart = m[2].trim();
+        const cond = this.evalCondition(condExpr);
 
-  // Normalizza operatori BASIC -> JS (<> -> !=)
-  let c = cond.trim().replace(/<>/g, '!=');
+        if (cond) {
+            const subParts: string[] = [];
+            let cur = '', inq = false;
+            for (let i = 0; i < thenPart.length; i++) {
+                const ch = thenPart[i];
+                if (ch === '"') { inq = !inq; cur += ch; continue; }
+                if (ch === ':' && !inq) { subParts.push(cur.trim()); cur = ''; continue; }
+                cur += ch;
+            }
+            if (cur.trim()) subParts.push(cur.trim());
 
-  // Prima sostituiamo le variabili stringa (quelle con $)
-  c = c.replace(/\b([A-Za-z][A-Za-z0-9_]*)\$/g, (m, name) => {
-    const key = name.toUpperCase() + '$';
-    const val
+            for (const sp of subParts) {
+                const ok = await this.execStatement(sp);
+                if (!ok) {
+                    // [DEBUG] Interruzione del THEN block (salto/END/RETURN)
+                    console.log(`[FLOW_CTRL] Sub-statement executed a jump/return/end. Interrupting THEN block.`);
+                    return false; // Propaga il segnale di interruzione
+                }
+            }
+        }
+        return true;
+    }
+
+    if (tok === 'GOSUB') {
+      const n = Number(s.substring(6).trim());
+      this.callStack.push(this.pc + 1);
+      this.gotoLineNumber(n);
+      // [DEBUG] GOSUB cambia il PC, restituisce false
+      console.log(`[FLOW_CTRL] GOSUB ${n} executed. PC stack size: ${this.callStack.length}. Returning false.`);
+      return false; 
+    }
+
+    if (tok === 'RETURN') {
+      const ret = this.callStack.pop();
+      if (ret === undefined) throw new Error('RETURN with empty stack');
+      this.pc = ret;
+      // [DEBUG] RETURN cambia il PC, restituisce false
+      console.log(`[FLOW_CTRL] RETURN executed. PC set to index ${this.pc}. Returning false.`);
+      return false; 
+    }
+
+    if (tok === 'REM') return true;
+    if (tok === 'END' || tok === 'STOP') {
+        console.log(`[FLOW_CTRL] END/STOP executed. Returning false.`);
+        return false;
+    }
+
+    // [DEBUG] Istruzione non riconosciuta
+    console.warn(`[WARNING] Unrecognized token: ${tok}. Statement: "${s}". Assuming continuation (true).`);
+    return true;
+  } // <--- ✅ GRAFFA DI CHIUSURA AGGIUNTA QUI
+// ... (il resto della classe continua) ...
