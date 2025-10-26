@@ -232,61 +232,125 @@ evalNumeric(expr: string): number {
       console.log('[IF] Condition expression:', condExpr);
       console.log('[IF] THEN part:', thenPart);
 
-      const cond = this.evalCondition(condExpr);
-      console.log('[IF] Condition result:', cond);
 
-      if (cond) {
-        console.log('[IF] TRUE → executing THEN block');
-        const subParts: string[] = [];
-        let cur = '', inq = false;
-        for (let i = 0; i < thenPart.length; i++) {
-          const ch = thenPart[i];
-          if (ch === '"') { inq = !inq; cur += ch; continue; }
-          if (ch === ':' && !inq) { subParts.push(cur.trim()); cur = ''; continue; }
-          cur += ch;
-        }
-        if (cur.trim()) subParts.push(cur.trim());
 
-        for (const sp of subParts) {
-          const ok = await this.execStatement(sp);
-          if (!ok) {
-            console.log(`[FLOW_CTRL] Sub-statement executed a jump/return/end. Interrupting THEN block.`);
-            return false;
-          }
-        }
-      } else {
-        console.log('[IF] Condition is FALSE → skipping THEN part');
-      }
-      return true;
-    }
+private async execStatement(stmt: string): Promise<boolean> {
+  const s = stmt.trim();
+  if (!s) return true;
+  const tok = s.split(/\s+/)[0].toUpperCase();
+  const currentLine = this.lines[this.pc]?.num ?? 'N/A';
+  console.log(`\n[EXEC_STMT] Line ${currentLine} | Token: ${tok} | "${s}"`);
 
-    if (tok === 'GOSUB') {
-      const n = Number(s.substring(6).trim());
-      this.callStack.push(this.pc + 1);
-      console.log(`[GOSUB] Calling ${n}, return index saved: ${this.pc + 1}`);
-      this.gotoLineNumber(n);
-      return false;
-    }
-
-    if (tok === 'RETURN') {
-      const ret = this.callStack.pop();
-      if (ret === undefined) throw new Error('RETURN with empty stack');
-      console.log(`[RETURN] Returning to index ${ret}`);
-      this.pc = ret;
-      return false;
-    }
-
-    if (tok === 'REM') return true;
-    if (tok === 'END' || tok === 'STOP') {
-      console.log(`[FLOW_CTRL] END/STOP executed.`);
-      return false;
-    }
-
-    console.warn(`[WARNING] Unrecognized token: ${tok}. Statement: "${s}". Assuming continuation (true).`);
+  // ---------- PRINT ----------
+  if (tok === 'PRINT') {
+    const rest = s.substring(5).trim();
+    const out = this.evalPrintArgs(rest);
+    this.io.print(out);
     return true;
   }
 
-  private execAssign(s: string): boolean {
+  // ---------- INPUT ----------
+  if (tok === 'INPUT') {
+    let rest = s.substring(5).trim();
+    let prompt = '';
+    if (rest.startsWith('"')) {
+      const m = rest.match(/^"([^"]*)"\s*[,;]?\s*(.*)$/);
+      if (m) { prompt = m[1]; rest = m[2]; }
+    }
+    const varName = rest.trim();
+
+    await new Promise<void>((resolve) => {
+      const resolver = (val: string) => {
+        if (varName.endsWith('$')) {
+          const strVal = val.trim().replace(/^"(.*)"$/, '$1');
+          this.stringVars.set(varName.toUpperCase(), strVal);
+        } else {
+          const numVal = Number(val) || 0;
+          this.numericVars.set(varName.toUpperCase(), numVal);
+        }
+        this.setInputResolver(null);
+        resolve();
+      };
+
+      this.setInputResolver(resolver);
+      this.io.print(prompt);
+    });
+
+    return true;
+  }
+
+  // ---------- LET / assignment ----------
+  if (tok === 'LET' || (s.includes('=') && !s.startsWith('IF'))) {
+    const m = s.match(/^LET\s+(.+)$/i);
+    const expr = m ? m[1] : s;
+    return this.execAssign(expr);
+  }
+
+  // ---------- GOTO ----------
+  if (tok === 'GOTO') {
+    const n = Number(s.substring(4).trim());
+    this.gotoLineNumber(n);
+    return false;
+  }
+
+  // ---------- GOSUB ----------
+  if (tok === 'GOSUB') {
+    const n = Number(s.substring(6).trim());
+    this.callStack.push(this.pc + 1);
+    this.gotoLineNumber(n);
+    return false;
+  }
+
+  // ---------- RETURN ----------
+  if (tok === 'RETURN') {
+    const ret = this.callStack.pop();
+    if (ret === undefined) throw new Error('RETURN without GOSUB');
+    this.pc = ret;
+    return false;
+  }
+
+  // ---------- IF ... THEN ----------
+  if (tok === 'IF') {
+    const m = s.match(/^IF\s+(.+?)\s+THEN\s+(.*)$/i);
+    if (!m) return true;
+
+    const condExpr = m[1].trim();
+    const thenPart = m[2].trim();
+    const cond = this.evalCondition(condExpr);
+    console.log(`[IF] ${condExpr} → ${cond}`);
+
+    if (cond) {
+      // supporta THEN con più istruzioni separate da :
+      const subParts: string[] = [];
+      let cur = '', inq = false;
+      for (let i = 0; i < thenPart.length; i++) {
+        const ch = thenPart[i];
+        if (ch === '"') { inq = !inq; cur += ch; continue; }
+        if (ch === ':' && !inq) { subParts.push(cur.trim()); cur = ''; continue; }
+        cur += ch;
+      }
+      if (cur.trim()) subParts.push(cur.trim());
+
+      for (const sp of subParts) {
+        const ok = await this.execStatement(sp);
+        if (!ok) return false; // interrompe in caso di GOTO, RETURN, END...
+      }
+    }
+    return true;
+  }
+
+  // ---------- END / STOP ----------
+  if (tok === 'END' || tok === 'STOP') return false;
+
+  // ---------- REM ----------
+  if (tok === 'REM') return true;
+
+  // ---------- default ----------
+  console.warn(`[WARN] Unknown token: ${tok}`);
+  return true;
+}
+
+private execAssign(s: string): boolean {
     const m = s.match(/^([A-Za-z][A-Za-z0-9_]*\$?)\s*=\s*(.+)$/i);
     if (!m) throw new Error('Bad assign: ' + s);
     const name = m[1].toUpperCase();
@@ -347,24 +411,21 @@ evalNumeric(expr: string): number {
 
 async runAll(): Promise<void> {
   while (true) {
-    console.log(`\n--- RUNALL LOOP START --- PC: ${this.pc}`);
-
-    // 🔚 Interrompi se il PC è fuori dai limiti del programma
     if (this.pc < 0 || this.pc >= this.lines.length) {
-      console.log('[RUNALL] Program terminated (PC out of bounds).');
+      console.log('[RUNALL] Program ended (PC out of range)');
       break;
     }
 
     const line = this.lines[this.pc];
+    console.log(`\n[RUNALL] Executing line ${line.num}: ${line.raw}`);
+
     const parts: string[] = [];
     let cur = '', inq = false;
 
-    // ✅ FIX: preserva interamente le righe IF ... THEN ... : ...
-    // non suddividiamo le righe con IF, lasciamo che execStatement lo gestisca
+    // NON splittare le righe IF, altrimenti si rompe il THEN
     if (/^\s*IF\s+/i.test(line.raw)) {
       parts.push(line.raw.trim());
     } else {
-      // split standard per altre righe
       for (let i = 0; i < line.raw.length; i++) {
         const ch = line.raw[i];
         if (ch === '"') { inq = !inq; cur += ch; continue; }
@@ -374,30 +435,25 @@ async runAll(): Promise<void> {
       if (cur.trim()) parts.push(cur.trim());
     }
 
-    let flowControlExecuted = false;
+    let flow = false;
 
-    // 🔁 Esegue ciascuna istruzione sulla riga
     for (const p of parts) {
-      console.log(`[RUNALL] → Executing: "${p}"`);
       const ok = await this.execStatement(p);
-
       if (!ok) {
-        flowControlExecuted = true;
-        console.log('[RUNALL] Flow control detected (jump/end/return). Breaking command loop.');
-        break;
+        flow = true;
+        break; // es. RETURN / GOTO / END
       }
     }
 
-    // 🔄 Avanza alla prossima riga solo se nessun comando ha modificato il flusso
-    if (!flowControlExecuted) {
+    if (!flow) {
       this.pc++;
-      console.log(`[RUNALL] Normal execution. PC incremented to ${this.pc}.`);
     } else {
-      console.log('[RUNALL] PC set by flow control. No increment needed.');
+      // GOTO / GOSUB / RETURN hanno già impostato PC
     }
   }
 
   console.log('[RUNALL] Program finished.');
 }
+
 
 }
