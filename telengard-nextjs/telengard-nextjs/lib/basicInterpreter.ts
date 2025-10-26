@@ -50,6 +50,70 @@ export class BasicInterpreter {
     this.pc = idx;
   }
 
+evalNumeric(expr: string): number {
+    if (!expr) return 0;
+    let e = expr.trim();
+
+    // Sostituisci RND(x) con la logica corretta (da 1 a X)
+    e = e.replace(/RND\s*\(([^)]*)\)/gi, (_m, arg) => {
+      const val = this.evalNumeric(arg); // Qui 'val' è il limite superiore (es. 5)
+      
+      // ✅ NUOVA FORMULA: Math.floor(random * val) + 1 
+      //    Se random è [0, 1) e val è 5: 
+      //    Risultato sarà [0, 4] + 1, cioè [1, 5]
+      const r = Math.floor(this.runtime.rnd() * val) + 1; 
+      
+      console.log(`[RND] Evaluated RND(${val}) => ${r}`); // Mantieni il log di debug
+      return String(r);
+    });
+
+    e = e.replace(/INT\s*\(/gi, 'Math.floor(');
+    e = e.replace(/PEEK\s*\(/gi, 'this.runtime.peek(');
+    e = e.replace(/USR\s*\(/gi, 'this.runtime.usr(');
+
+    // sostituisci variabili numeriche
+    e = e.replace(/\b([A-Za-z][A-Za-z0-9_]*)\b/g, (m) => {
+      const up = m.toUpperCase();
+      if (this.numericVars.has(up)) return String(this.numericVars.get(up));
+      return m;
+    });
+    
+    try {
+      const fn = new Function('runtime', `return (${e});`);
+      const v = fn.call(this, this.runtime);
+      return Number(v) || 0;
+    } catch (err) {
+      const n = Number(e);
+      return isNaN(n) ? 0 : n;
+    }
+  }
+
+    evalString(expr: string): string {
+    if (!expr) return '';
+    let e = expr.trim();
+    const literalMatch = e.match(/^"(.*)"$/s);
+    if (literalMatch) {
+      return literalMatch[1];
+    }
+
+    // Replace string variables (capture name without $ then append)
+    e = e.replace(/\b([A-Za-z][A-Za-z0-9_]*)\$/g, (_m, v) => {
+      const key = v.toUpperCase() + '$';
+      const val = this.stringVars.get(key) ?? '';
+      return JSON.stringify(val);
+    });
+
+    try {
+      const fn = new Function('return (' + e + ');');
+      const v = fn.call(this);
+      return String(v ?? '');
+    } catch (err) {
+      return '';
+    }
+  }
+
+
+
   private evalCondition(cond: string): boolean {
     if (!cond) return false;
     let c = cond.trim().replace(/<>/g, '!=');
