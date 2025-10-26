@@ -243,20 +243,7 @@ evalNumeric(expr: string): number {
     return true;
   }
 
-  private evalString(expr: string): string {
-    const m = expr.match(/^"(.*)"$/);
-    if (m) return m[1];
-    const key = expr.toUpperCase();
-    if (this.stringVars.has(key)) return this.stringVars.get(key)!;
-    return expr;
-  }
 
-  private evalNumeric(expr: string): number {
-    const n = Number(expr);
-    if (!isNaN(n)) return n;
-    const key = expr.toUpperCase();
-    return this.numericVars.get(key) ?? 0;
-  }
 
   private evalPrintArgs(arg: string): string {
     const parts = arg.split(/[,;]/).map(p => p.trim()).filter(Boolean);
