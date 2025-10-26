@@ -164,75 +164,7 @@ evalNumeric(expr: string): number {
     }
   }
 
-  private async execStatement(stmt: string): Promise<boolean> {
-    const s = stmt.trim();
-    if (!s) return true;
-    const tok = s.split(/\s+/)[0].toUpperCase();
-
-    const currentLine = this.lines[this.pc]?.num ?? 'N/A';
-    console.log(`\n[EXEC_STMT] Running line ${currentLine}, Index ${this.pc}. Token: ${tok}. Statement: "${s}"`);
-
-    if (tok === 'PRINT') {
-      const rest = s.substring(5).trim();
-      const out = this.evalPrintArgs(rest);
-      this.io.print(out);
-      return true;
-    }
-
-    if (tok === 'INPUT') {
-      let rest = s.substring(5).trim();
-      let prompt = '';
-      if (rest.startsWith('"')) {
-        const m = rest.match(/^"([^"]*)"\s*[,;]?\s*(.*)$/);
-        if (m) { prompt = m[1]; rest = m[2]; }
-      }
-      const varName = rest.trim();
-
-      await new Promise<void>((resolve) => {
-        const resolverFunction = (val: string) => {
-          if (varName.endsWith('$')) {
-            const strVal = val.trim().replace(/^"(.*)"$/, '$1');
-            this.stringVars.set(varName.toUpperCase(), strVal);
-          } else {
-            const numVal = Number(val) || 0;
-            this.numericVars.set(varName.toUpperCase(), numVal);
-          }
-          resolve();
-          this.setInputResolver(null);
-        };
-
-        this.setInputResolver(resolverFunction);
-        // print prompt (keeps current behavior)
-        if (prompt) this.io.print(prompt);
-        else this.io.print('');
-      });
-
-      return true;
-    }
-
-    if (tok === 'LET' || (s.includes('=') && !s.startsWith('IF'))) {
-      const m = s.match(/^LET\s+(.+)$/i);
-      const expr = m ? m[1] : s;
-      return this.execAssign(expr);
-    }
-
-    if (tok === 'GOTO') {
-      const n = Number(s.substring(4).trim());
-      this.gotoLineNumber(n);
-      console.log(`[FLOW_CTRL] GOTO ${n} executed.`);
-      return false; // signal to runAll that PC was set explicitly
-    }
-
-    if (tok === 'IF') {
-      const m = s.match(/^IF\s+(.+?)\s+THEN\s+(.*)$/i);
-      if (!m) return true;
-      const condExpr = m[1].trim();
-      const thenPart = m[2].trim();
-      console.log('[IF] Parsing statement:', s);
-      console.log('[IF] Condition expression:', condExpr);
-      console.log('[IF] THEN part:', thenPart);
-
-
+  
 
 private async execStatement(stmt: string): Promise<boolean> {
   const s = stmt.trim();
