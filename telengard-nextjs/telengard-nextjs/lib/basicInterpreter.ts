@@ -1,4 +1,4 @@
-7import { TelengardRuntime, RuntimeIO } from './telengardRuntime';
+import { TelengardRuntime, RuntimeIO } from './telengardRuntime';
 
 type Line = { num: number; raw: string };
 
