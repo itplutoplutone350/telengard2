@@ -1,4 +1,4 @@
-import { TelengardRuntime, RuntimeIO } from './telengardRuntime';
+7import { TelengardRuntime, RuntimeIO } from './telengardRuntime';
 
 type Line = { num: number; raw: string };
 
@@ -321,37 +321,54 @@ export class BasicInterpreter {
     return out.join(' ');
   }
 
-  // ==========================
-  // ▶️ MAIN LOOP
-  // ==========================
+
   async runAll(): Promise<void> {
-    while (true) {
-      if (this.pc < 0 || this.pc >= this.lines.length) break;
-      const line = this.lines[this.pc];
-      console.log(`\n[RUNALL] ${line.num}: ${line.raw}`);
+  while (true) {
+    if (this.pc < 0 || this.pc >= this.lines.length) break;
 
-      const parts: string[] = [];
-      let cur = '', inq = false;
-      if (/^\s*IF\s+/i.test(line.raw)) {
-        parts.push(line.raw.trim());
-      } else {
-        for (let i = 0; i < line.raw.length; i++) {
-          const ch = line.raw[i];
-          if (ch === '"') { inq = !inq; cur += ch; continue; }
-          if (ch === ':' && !inq) { parts.push(cur.trim()); cur = ''; continue; }
-          cur += ch;
-        }
-        if (cur.trim()) parts.push(cur.trim());
+    const line = this.lines[this.pc];
+    console.log(`\n[RUNALL] ${line.num}: ${line.raw}`);
+
+    // --- Parsing line in parts ---
+    const parts: string[] = [];
+    let cur = '', inq = false;
+
+    if (/^\s*IF\s+/i.test(line.raw)) {
+      parts.push(line.raw.trim());
+    } else {
+      for (let i = 0; i < line.raw.length; i++) {
+        const ch = line.raw[i];
+        if (ch === '"') { inq = !inq; cur += ch; continue; }
+        if (ch === ':' && !inq) { parts.push(cur.trim()); cur = ''; continue; }
+        cur += ch;
       }
-
-      let jumped = false;
-      for (const p of parts) {
-        const ok = await this.execStatement(p);
-        if (!ok) { jumped = true; break; }
-      }
-
-      if (!jumped) this.pc++;
+      if (cur.trim()) parts.push(cur.trim());
     }
-    console.log('[RUNALL] Program finished.');
+
+    // --- Execute all statements in the line ---
+    let jumped = false;
+    for (const p of parts) {
+      const ok = await this.execStatement(p);
+      if (!ok) {
+        jumped = true;
+        console.log(`[RUNALL] Flow control triggered on "${p}". PC now = ${this.pc}`);
+        break;
+      }
+    }
+
+    // --- CONTROLLO CRITICO ---
+    if (jumped) {
+      // ⚠️ Se GOTO/GOSUB/RETURN ha modificato il PC, 
+      // riparti subito dal nuovo indirizzo SENZA incrementare.
+      console.log(`[RUNALL] Jump detected, skipping PC increment (new PC=${this.pc})`);
+      continue;
+    }
+
+    this.pc++;
   }
+
+  console.log('[RUNALL] Program finished.');
+}
+
+
 }
