@@ -358,12 +358,10 @@ export class BasicInterpreter {
 
     // --- CONTROLLO CRITICO ---
     if (jumped) {
-      // ⚠️ Se GOTO/GOSUB/RETURN ha modificato il PC, 
-      // riparti subito dal nuovo indirizzo SENZA incrementare.
-      console.log(`[RUNALL] Jump detected, skipping PC increment (new PC=${this.pc})`);
-      continue;
+     console.log(`[RUNALL] Jump detected, waiting a tick before continuing (PC=${this.pc})`);
+     await new Promise(r => setTimeout(r, 0));  // <-- qui
+     continue;
     }
-
     this.pc++;
   }
 
