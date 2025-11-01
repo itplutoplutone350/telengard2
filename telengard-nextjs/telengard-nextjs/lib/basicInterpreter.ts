@@ -9,6 +9,7 @@ export class BasicInterpreter {
   stringVars = new Map<string, string>();
   numericArrays = new Map<string, number[]>();
   stringArrays = new Map<string, string[]>();
+  private pendingThenStack: { lineIndex: number; remaining: string[] }[] = [];
   pc = 0;
   callStack: number[] = [];
   runtime: TelengardRuntime;
