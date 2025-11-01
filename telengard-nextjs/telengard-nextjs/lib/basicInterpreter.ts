@@ -7,15 +7,13 @@ export class BasicInterpreter {
   lineIndexByNum = new Map<number, number>();
   numericVars = new Map<string, number>();
   stringVars = new Map<string, string>();
-  numericArrays = new Map<string, number[]>();
-  stringArrays = new Map<string, string[]>();
-  private pendingThenStack: { lineIndex: number; remaining: string[] }[] = [];
   pc = 0;
   callStack: number[] = [];
   runtime: TelengardRuntime;
   io: RuntimeIO;
 
   private inputResolver: ((v: string) => void) | null = null;
+  private pendingThenStack: { lineIndex: number; remaining: string[] }[] = [];
 
   constructor(source: string, io: RuntimeIO) {
     this.io = io;
@@ -47,7 +45,6 @@ export class BasicInterpreter {
     this.lineIndexByNum.clear();
     for (let i = 0; i < lines.length; i++) {
       this.lineIndexByNum.set(lines[i].num, i);
-      console.log(`[PARSE] Line ${lines[i].num} mapped to index ${i}`);
     }
   }
 
@@ -55,43 +52,22 @@ export class BasicInterpreter {
     const idx = this.lineIndexByNum.get(n);
     if (idx === undefined) throw new Error(`Line ${n} not found`);
     this.pc = idx;
-    console.log(`[GOTO/GOSUB] Jump to line ${n} (index ${idx})`);
   }
 
-  // ==========================
-  // 🔢 NUMERIC EXPRESSIONS
-  // ==========================
+  // 🔢 Eval numeric expression
   evalNumeric(expr: string): number {
     if (!expr) return 0;
     let e = expr.trim();
 
-    // --- RND(x) ---
     e = e.replace(/RND\s*\(([^)]*)\)/gi, (_m, arg) => {
       const val = this.evalNumeric(arg);
-      let r: number;
-      if (val <= 1) {
-        // Float [0,1)
-        r = this.runtime.rnd();
-        console.log(`[RND] RND(${val}) => ${r.toFixed(3)} (float)`);
-      } else {
-        // Intero 1..n
-        r = Math.floor(this.runtime.rnd() * val) + 1;
-        console.log(`[RND] RND(${val}) => ${r} (int)`);
-      }
-      return String(r);
+      return String(Math.floor(this.runtime.rnd() * val));
     });
 
-    // --- INT(x) ---
-    e = e.replace(/INT\s*\(([^)]*)\)/gi, (_m, arg) => {
-      const v = Math.floor(this.evalNumeric(arg));
-      return String(v);
-    });
+    e = e.replace(/INT\s*\(/gi, 'Math.floor(');
+    e = e.replace(/PEEK\s*\(/gi, 'this.runtime.peek(');
+    e = e.replace(/USR\s*\(/gi, 'this.runtime.usr(');
 
-    // --- PEEK(x), USR(x) ---
-    e = e.replace(/PEEK\s*\(([^)]*)\)/gi, (_m, arg) => `this.runtime.peek(${this.evalNumeric(arg)})`);
-    e = e.replace(/USR\s*\(([^)]*)\)/gi, (_m, arg) => `this.runtime.usr(${this.evalNumeric(arg)})`);
-
-    // --- Variabili numeriche ---
     e = e.replace(/\b([A-Za-z][A-Za-z0-9_]*)\b/g, (m) => {
       const up = m.toUpperCase();
       if (this.numericVars.has(up)) return String(this.numericVars.get(up));
@@ -101,30 +77,24 @@ export class BasicInterpreter {
     try {
       const fn = new Function('runtime', `return (${e});`);
       const v = fn.call(this, this.runtime);
-      const num = Number(v);
-      if (isNaN(num)) return 0;
-      return num;
-    } catch (err) {
+      return Number(v) || 0;
+    } catch {
       const n = Number(e);
       return isNaN(n) ? 0 : n;
     }
   }
 
-  // ==========================
-  // 🔤 STRING EXPRESSIONS
-  // ==========================
+  // 🔤 Eval string expression
   evalString(expr: string): string {
     if (!expr) return '';
     let e = expr.trim();
     const literalMatch = e.match(/^"(.*)"$/s);
     if (literalMatch) return literalMatch[1];
-
     e = e.replace(/\b([A-Za-z][A-Za-z0-9_]*)\$/g, (_m, v) => {
       const key = v.toUpperCase() + '$';
       const val = this.stringVars.get(key) ?? '';
       return JSON.stringify(val);
     });
-
     try {
       const fn = new Function('return (' + e + ');');
       const v = fn.call(this);
@@ -134,54 +104,36 @@ export class BasicInterpreter {
     }
   }
 
-  // ==========================
-  // ❓ CONDITIONALS
-  // ==========================
+  // ❓ Evaluate IF condition
   private evalCondition(cond: string): boolean {
     if (!cond) return false;
-
-    console.log(`[evalCondition] "${cond}"`);
     let c = cond.trim().replace(/<>/g, '!=');
-
-    // String vars
     c = c.replace(/\b([A-Za-z][A-Za-z0-9_]*)\$/g, (_m, name) => {
       const key = name.toUpperCase() + '$';
       const val = this.stringVars.get(key) ?? '';
       return JSON.stringify(val);
     });
-
-    // Numeric vars
     c = c.replace(/\b([A-Za-z][A-Za-z0-9_]*)\b/g, (m) => {
       const up = m.toUpperCase();
       if (this.numericVars.has(up)) return String(this.numericVars.get(up));
       return m;
     });
-
-    // Single '=' → '=='
     c = c.replace(/([^<>=!])=([^=])/g, (_m, a, b) => `${a}==${b}`);
     c = c.replace(/==+/g, '==');
-
     try {
       const fn = new Function('return (' + c + ');');
-      const res = Boolean(fn.call(this));
-      console.log(`[evalCondition] => ${res}`);
-      return res;
+      return Boolean(fn.call(this));
     } catch {
       return false;
     }
   }
 
-  // ==========================
-  // 🧩 EXECUTION ENGINE
-  // ==========================
+  // 🧩 Execute one statement
   private async execStatement(stmt: string): Promise<boolean> {
     const s = stmt.trim();
     if (!s) return true;
     const tok = s.split(/\s+/)[0].toUpperCase();
-    const currentLine = this.lines[this.pc]?.num ?? 'N/A';
-    console.log(`[EXEC] Line ${currentLine}: ${s}`);
 
-    // PRINT
     if (tok === 'PRINT') {
       const rest = s.substring(5).trim();
       const out = this.evalPrintArgs(rest);
@@ -189,7 +141,6 @@ export class BasicInterpreter {
       return true;
     }
 
-    // INPUT
     if (tok === 'INPUT') {
       let rest = s.substring(5).trim();
       let prompt = '';
@@ -198,7 +149,6 @@ export class BasicInterpreter {
         if (m) { prompt = m[1]; rest = m[2]; }
       }
       const varName = rest.trim();
-
       await new Promise<void>((resolve) => {
         const resolver = (val: string) => {
           if (varName.endsWith('$')) {
@@ -214,25 +164,21 @@ export class BasicInterpreter {
         this.setInputResolver(resolver);
         this.io.print(prompt);
       });
-
       return true;
     }
 
-    // LET / assignment
     if (tok === 'LET' || (s.includes('=') && !s.startsWith('IF'))) {
       const m = s.match(/^LET\s+(.+)$/i);
       const expr = m ? m[1] : s;
       return this.execAssign(expr);
     }
 
-    // GOTO
     if (tok === 'GOTO') {
       const n = Number(s.substring(4).trim());
       this.gotoLineNumber(n);
       return false;
     }
 
-    // GOSUB
     if (tok === 'GOSUB') {
       const n = Number(s.substring(6).trim());
       this.callStack.push(this.pc + 1);
@@ -240,11 +186,18 @@ export class BasicInterpreter {
       return false;
     }
 
-    // RETURN
     if (tok === 'RETURN') {
       const ret = this.callStack.pop();
       if (ret === undefined) throw new Error('RETURN without GOSUB');
       this.pc = ret;
+
+      const pending = this.pendingThenStack.pop();
+      if (pending) {
+        const tail = pending.remaining;
+        for (const cmd of tail) {
+          await this.execStatement(cmd);
+        }
+      }
       return false;
     }
 
@@ -255,19 +208,29 @@ export class BasicInterpreter {
       const condExpr = m[1].trim();
       const thenPart = m[2].trim();
       const cond = this.evalCondition(condExpr);
-      if (cond) {
-        const subParts: string[] = [];
-        let cur = '', inq = false;
-        for (let i = 0; i < thenPart.length; i++) {
-          const ch = thenPart[i];
-          if (ch === '"') { inq = !inq; cur += ch; continue; }
-          if (ch === ':' && !inq) { subParts.push(cur.trim()); cur = ''; continue; }
-          cur += ch;
-        }
-        if (cur.trim()) subParts.push(cur.trim());
-        for (const sp of subParts) {
-          const ok = await this.execStatement(sp);
-          if (!ok) return false;
+      if (!cond) return true;
+
+      const subParts: string[] = [];
+      let cur = '', inq = false;
+      for (let i = 0; i < thenPart.length; i++) {
+        const ch = thenPart[i];
+        if (ch === '"') { inq = !inq; cur += ch; continue; }
+        if (ch === ':' && !inq) { subParts.push(cur.trim()); cur = ''; continue; }
+        cur += ch;
+      }
+      if (cur.trim()) subParts.push(cur.trim());
+
+      for (let i = 0; i < subParts.length; i++) {
+        const sp = subParts[i];
+        const ok = await this.execStatement(sp);
+        if (!ok) {
+          if (/^\s*GOSUB\b/i.test(sp)) {
+            const remaining = subParts.slice(i + 1);
+            if (remaining.length > 0) {
+              this.pendingThenStack.push({ lineIndex: this.pc, remaining });
+            }
+          }
+          return false;
         }
       }
       return true;
@@ -276,7 +239,6 @@ export class BasicInterpreter {
     if (tok === 'END' || tok === 'STOP') return false;
     if (tok === 'REM') return true;
 
-    console.warn(`[WARN] Unknown token: ${tok}`);
     return true;
   }
 
@@ -288,11 +250,9 @@ export class BasicInterpreter {
     if (name.endsWith('$')) {
       const v = this.evalString(rhs);
       this.stringVars.set(name, v);
-      console.log(`[ASSIGN] ${name} = "${v}"`);
     } else {
       const v = this.evalNumeric(rhs);
       this.numericVars.set(name, v);
-      console.log(`[ASSIGN] ${name} = ${v}`);
     }
     return true;
   }
@@ -322,52 +282,37 @@ export class BasicInterpreter {
     return out.join(' ');
   }
 
-
+  // 🏃 Main loop
   async runAll(): Promise<void> {
-  while (true) {
-    if (this.pc < 0 || this.pc >= this.lines.length) break;
+    while (true) {
+      if (this.pc < 0 || this.pc >= this.lines.length) break;
 
-    const line = this.lines[this.pc];
-    console.log(`\n[RUNALL] ${line.num}: ${line.raw}`);
+      const line = this.lines[this.pc];
+      const parts: string[] = [];
+      let cur = '', inq = false;
 
-    // --- Parsing line in parts ---
-    const parts: string[] = [];
-    let cur = '', inq = false;
-
-    if (/^\s*IF\s+/i.test(line.raw)) {
-      parts.push(line.raw.trim());
-    } else {
-      for (let i = 0; i < line.raw.length; i++) {
-        const ch = line.raw[i];
-        if (ch === '"') { inq = !inq; cur += ch; continue; }
-        if (ch === ':' && !inq) { parts.push(cur.trim()); cur = ''; continue; }
-        cur += ch;
+      if (/^\s*IF\s+/i.test(line.raw)) {
+        parts.push(line.raw.trim());
+      } else {
+        for (let i = 0; i < line.raw.length; i++) {
+          const ch = line.raw[i];
+          if (ch === '"') { inq = !inq; cur += ch; continue; }
+          if (ch === ':' && !inq) { parts.push(cur.trim()); cur = ''; continue; }
+          cur += ch;
+        }
+        if (cur.trim()) parts.push(cur.trim());
       }
-      if (cur.trim()) parts.push(cur.trim());
-    }
 
-    // --- Execute all statements in the line ---
-    let jumped = false;
-    for (const p of parts) {
-      const ok = await this.execStatement(p);
-      if (!ok) {
-        jumped = true;
-        console.log(`[RUNALL] Flow control triggered on "${p}". PC now = ${this.pc}`);
-        break;
+      let jumped = false;
+      for (const p of parts) {
+        const ok = await this.execStatement(p);
+        if (!ok) {
+          jumped = true;
+          break;
+        }
       }
-    }
 
-    // --- CONTROLLO CRITICO ---
-    if (jumped) {
-     console.log(`[RUNALL] Jump detected, waiting a tick before continuing (PC=${this.pc})`);
-     await new Promise(r => setTimeout(r, 0));  // <-- qui
-     continue;
+      if (!jumped) this.pc++;
     }
-    this.pc++;
   }
-
-  console.log('[RUNALL] Program finished.');
-}
-
-
 }
