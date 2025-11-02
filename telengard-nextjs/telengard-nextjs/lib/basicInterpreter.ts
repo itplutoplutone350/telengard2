@@ -211,7 +211,8 @@ export class BasicInterpreter {
     const s = stmt.trim();
     if (!s) return true;
     const tok = s.split(/\s+/)[0].toUpperCase();
-
+    this.io.print(tok);
+    
     // PRINT
     if (tok === 'PRINT') {
       const rest = s.substring(5).trim();
