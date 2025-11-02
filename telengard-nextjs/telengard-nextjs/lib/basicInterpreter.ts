@@ -282,6 +282,7 @@ export class BasicInterpreter {
 
     // FOR ... TO ... [STEP]
     if (tok === 'FOR') {
+      this.io.print(s);
       const m = s.match(/^FOR\s+([A-Za-z][A-Za-z0-9_]*)\s*=\s*(.+?)\s+TO\s+(.+?)(?:\s+STEP\s+(.+))?$/i);
       if (!m) throw new Error('Bad FOR syntax: ' + s);
       const varName = m[1].toUpperCase();
