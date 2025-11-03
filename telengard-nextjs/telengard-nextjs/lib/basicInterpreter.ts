@@ -215,7 +215,7 @@ export class BasicInterpreter {
     this.io.print("istruz "+s);
     
     // LET / assignment (also bare assignments)
-    if (tok === 'LET' || (s.includes('=') && !s.startsWith('IF'))) {
+    if (tok === 'LET' || (s.includes('=') && !s.startsWith('IF') && !s.startsWith('FOR') )) {
       const m = s.match(/^LET\s+(.+)$/i);
       const expr = m ? m[1] : s;
       return this.execAssign(expr);
