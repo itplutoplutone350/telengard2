@@ -211,8 +211,8 @@ export class BasicInterpreter {
     const s = stmt.trim();
     if (!s) return true;
     const tok = s.split(/\s+/)[0].toUpperCase();
-    this.io.print("tok"+tok);
-    this.io.print("istruz"+s);
+    this.io.print("tok "+tok);
+    this.io.print("istruz "+s);
     
     // PRINT
     if (tok === 'PRINT') {
@@ -283,7 +283,9 @@ export class BasicInterpreter {
 
     // FOR ... TO ... [STEP]
     if (tok === 'FOR') {
-      this.io.print(s);
+      this.io.print("tok2 "+tok);
+      this.io.print("istruz2 "+s);
+      
       const m = s.match(/^FOR\s+([A-Za-z][A-Za-z0-9_]*)\s*=\s*(.+?)\s+TO\s+(.+?)(?:\s+STEP\s+(.+))?$/i);
       if (!m) throw new Error('Bad FOR syntax: ' + s);
       const varName = m[1].toUpperCase();
