@@ -296,8 +296,14 @@ export class BasicInterpreter {
   const start = this.evalNumeric(m[2]);
   const end = this.evalNumeric(m[3]);
   const step = m[4] ? this.evalNumeric(m[4]) : 1;      
-   
-  return true;
+  // imposta variabile iniziale
+  this.numericVars.set(varName, start);
+
+  // registra contesto ciclo nella pila
+  this.forStack.push({ varName, end, step, returnLineIdx: this.pc });
+
+  return true; // continua con la riga successiva 
+
 }
  
 
