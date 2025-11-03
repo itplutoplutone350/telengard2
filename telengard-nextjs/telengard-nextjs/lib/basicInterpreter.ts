@@ -288,25 +288,10 @@ if (tok === 'FOR') {
  this.io.print("tok2 "+tok);
  this.io.print("istruz2 "+s);
        
- const m = s.match(
-    /^FOR\s+([A-Za-z][A-Za-z0-9_]*)\s*=\s*([^:]+?)\s+TO\s+([^:]+?)(?:\s+STEP\s+([^:]+))?$/i
-  );
+ const m = s.match(/^FOR\s+([A-Za-z][A-Za-z0-9_]*)\s*=\s*([^:]+?)\s+TO\s+([^:]+?)(?:\s+STEP\s+([^:]+))?$/i);
  this.io.print("match2 "+m);
         
-  if (!m) throw new Error('Bad FOR syntax: ' + s);
-
-  const varName = m[1].toUpperCase();
-  const start = this.evalNumeric(m[2]);
-  const end = this.evalNumeric(m[3]);
-  const step = m[4] ? this.evalNumeric(m[4]) : 1;
-
-  this.numericVars.set(varName, start);
-  this.forStack.push({
-    varName,
-    end,
-    step,
-    returnLineIdx: this.pc,
-  });
+  
 
   console.log(`[FOR] ${varName}=${start} TO ${end} STEP ${step}`);
   return true;
