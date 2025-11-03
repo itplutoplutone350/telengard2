@@ -284,17 +284,14 @@ export class BasicInterpreter {
     }
 
   // FOR ... TO ... [STEP]
-if (tok === 'FOR') {
+ if (tok === 'FOR') {
  this.io.print("tok2 "+tok);
  this.io.print("istruz2 "+s);
        
  const m = s.match(/^FOR\s+([A-Za-z][A-Za-z0-9_]*)\s*=\s*([^:]+?)\s+TO\s+([^:]+?)(?:\s+STEP\s+([^:]+))?$/i);
  this.io.print("match2 "+m);
         
-  
-
-  console.log(`[FOR] ${varName}=${start} TO ${end} STEP ${step}`);
-  return true;
+   return true;
 }
  
 
