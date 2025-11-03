@@ -288,15 +288,7 @@ export class BasicInterpreter {
       this.io.print("tok2 "+tok);
       this.io.print("istruz2 "+s);
       
-      const m = s.match(/^FOR\s+([A-Za-z][A-Za-z0-9_]*)\s*=\s*(.+?)\s+TO\s+(.+?)(?:\s+STEP\s+(.+))?$/i);
-      if (!m) throw new Error('Bad FOR syntax: ' + s);
-      const varName = m[1].toUpperCase();
-      const start = this.evalNumeric(m[2]);
-      const end = this.evalNumeric(m[3]);
-      const step = m[4] ? this.evalNumeric(m[4]) : 1;
-      this.numericVars.set(varName, start);
-      this.forStack.push({ varName, end, step, returnLineIdx: this.pc });
-      return true;
+      
     }
 
     // NEXT [var]
