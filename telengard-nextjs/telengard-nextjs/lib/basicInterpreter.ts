@@ -214,6 +214,14 @@ export class BasicInterpreter {
     this.io.print("tok "+tok);
     this.io.print("istruz "+s);
     
+    // LET / assignment (also bare assignments)
+    if (tok === 'LET' || (s.includes('=') && !s.startsWith('IF'))) {
+      const m = s.match(/^LET\s+(.+)$/i);
+      const expr = m ? m[1] : s;
+      return this.execAssign(expr);
+    }
+ 
+    
     // PRINT
     if (tok === 'PRINT') {
       const rest = s.substring(5).trim();
@@ -346,13 +354,7 @@ export class BasicInterpreter {
       return true;
     }
 
-    // LET / assignment (also bare assignments)
-    if (tok === 'LET' || (s.includes('=') && !s.startsWith('IF'))) {
-      const m = s.match(/^LET\s+(.+)$/i);
-      const expr = m ? m[1] : s;
-      return this.execAssign(expr);
-    }
- 
+    
     
     if (tok === 'END' || tok === 'STOP') return false;
     if (tok === 'REM') return true;
