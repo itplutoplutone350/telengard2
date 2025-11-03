@@ -290,8 +290,13 @@ export class BasicInterpreter {
        
  const m = s.match(/^FOR\s+([A-Za-z][A-Za-z0-9_]*)\s*=\s*([^:]+?)\s+TO\s+([^:]+?)(?:\s+STEP\s+([^:]+))?$/i);
  this.io.print("match2 "+m);
-        
-   return true;
+   
+  const varName = m[1].toUpperCase();
+  const start = this.evalNumeric(m[2]);
+  const end = this.evalNumeric(m[3]);
+  const step = m[4] ? this.evalNumeric(m[4]) : 1;      
+   
+  return true;
 }
  
 
