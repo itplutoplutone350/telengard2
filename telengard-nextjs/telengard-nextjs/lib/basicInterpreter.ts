@@ -251,12 +251,6 @@ export class BasicInterpreter {
       return true;
     }
 
-    // LET / assignment (also bare assignments)
-    if (tok === 'LET' || (s.includes('=') && !s.startsWith('IF'))) {
-      const m = s.match(/^LET\s+(.+)$/i);
-      const expr = m ? m[1] : s;
-      return this.execAssign(expr);
-    }
 
     // GOTO
     if (tok === 'GOTO') {
@@ -352,6 +346,14 @@ export class BasicInterpreter {
       return true;
     }
 
+    // LET / assignment (also bare assignments)
+    if (tok === 'LET' || (s.includes('=') && !s.startsWith('IF'))) {
+      const m = s.match(/^LET\s+(.+)$/i);
+      const expr = m ? m[1] : s;
+      return this.execAssign(expr);
+    }
+ 
+    
     if (tok === 'END' || tok === 'STOP') return false;
     if (tok === 'REM') return true;
 
