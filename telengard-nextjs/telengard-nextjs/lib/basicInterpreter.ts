@@ -53,6 +53,8 @@ export class BasicInterpreter {
     const idx = this.lineIndexByNum.get(n);
     if (idx === undefined) throw new Error(`Line ${n} not found`);
     this.pc = idx;
+    console.log(`[GOTO] set PC -> index ${idx} (line ${n})`);
+    this.io && this.io.debug?.(`[GOTO] set PC -> index ${idx} (line ${n})`);
   }
 
   // -----------------------
@@ -66,9 +68,13 @@ export class BasicInterpreter {
     e = e.replace(/RND\s*\(([^)]*)\)/gi, (_m, arg) => {
       const val = this.evalNumeric(arg);
       if (val <= 1) {
-        return String(this.runtime.rnd());
+        const r = this.runtime.rnd();
+        console.log(`[RND] RND(${val}) => ${r} (float)`);
+        return String(r);
       }
-      return String(Math.floor(this.runtime.rnd() * val));
+      const ri = Math.floor(this.runtime.rnd() * val);
+      console.log(`[RND] RND(${val}) => ${ri} (int)`);
+      return String(ri);
     });
 
     // INT(x)
@@ -90,7 +96,8 @@ export class BasicInterpreter {
       const v = fn.call(this, this.runtime);
       const n = Number(v);
       return isNaN(n) ? 0 : n;
-    } catch {
+    } catch (err) {
+      // fallback
       const n = Number(e);
       return isNaN(n) ? 0 : n;
     }
@@ -151,7 +158,8 @@ export class BasicInterpreter {
     try {
       const fn = new Function('return (' + c + ');');
       return Boolean(fn.call(this));
-    } catch {
+    } catch (err) {
+      console.warn('[evalCondition] Error evaluating:', c, err);
       return false;
     }
   }
@@ -167,15 +175,17 @@ export class BasicInterpreter {
     if (name.endsWith('$')) {
       const v = this.evalString(rhs);
       this.stringVars.set(name, v);
+      console.log(`[ASSIGN] ${name} = "${v}"`);
     } else {
       const v = this.evalNumeric(rhs);
       this.numericVars.set(name, v);
+      console.log(`[ASSIGN] ${name} = ${v}`);
     }
     return true;
   }
 
   // -----------------------
-  // PRINT arguments
+  // PRINT args
   // -----------------------
   private evalPrintArgs(arg: string): string {
     if (!arg) return '';
@@ -204,24 +214,24 @@ export class BasicInterpreter {
   }
 
   // -----------------------
-  // Execute one statement
-  // Return: true = continue sequentially (pc++), false = flow control changed pc (GOTO/GOSUB/RETURN) or program ended
+  // Execute a single statement
+  // Return: true = continue sequentially (pc++), false = flow control changed pc (GOTO/GOSUB/RETURN/NEXT) or program ended
   // -----------------------
   private async execStatement(stmt: string): Promise<boolean> {
     const s = stmt.trim();
     if (!s) return true;
     const tok = s.split(/\s+/)[0].toUpperCase();
-    this.io.print("tok "+tok);
-    this.io.print("istruz "+s);
-    
-    // LET / assignment (also bare assignments)
-    if (tok === 'LET' || (s.includes('=') && !s.startsWith('IF') && !s.startsWith('FOR') )) {
+
+    console.log(`[EXEC] PC=${this.pc} Line=${this.lines[this.pc]?.num ?? 'N/A'} TOK=${tok} STMT="${s}"`);
+    this.io && this.io.debug?.(`[EXEC] PC=${this.pc} TOK=${tok} STMT="${s}"`);
+
+    // LET / assignment (also bare assignments but not FOR and not IF)
+    if (tok === 'LET' || (s.includes('=') && !s.startsWith('IF') && !s.startsWith('FOR'))) {
       const m = s.match(/^LET\s+(.+)$/i);
       const expr = m ? m[1] : s;
       return this.execAssign(expr);
     }
- 
-    
+
     // PRINT
     if (tok === 'PRINT') {
       const rest = s.substring(5).trim();
@@ -252,17 +262,16 @@ export class BasicInterpreter {
           resolve();
         };
         this.setInputResolver(resolver);
-        // expose prompt via print (your UI uses io.print)
         if (prompt) this.io.print(prompt);
         else this.io.print('');
       });
       return true;
     }
 
-
     // GOTO
     if (tok === 'GOTO') {
       const n = Number(s.substring(4).trim());
+      console.log(`[EXEC] GOTO ${n}`);
       this.gotoLineNumber(n);
       return false;
     }
@@ -270,6 +279,7 @@ export class BasicInterpreter {
     // GOSUB
     if (tok === 'GOSUB') {
       const n = Number(s.substring(6).trim());
+      console.log(`[EXEC] GOSUB ${n} (push return index ${this.pc + 1})`);
       this.callStack.push(this.pc + 1);
       this.gotoLineNumber(n);
       return false;
@@ -279,59 +289,74 @@ export class BasicInterpreter {
     if (tok === 'RETURN') {
       const ret = this.callStack.pop();
       if (ret === undefined) throw new Error('RETURN without GOSUB');
+      console.log(`[EXEC] RETURN -> index ${ret}`);
       this.pc = ret;
       return false;
     }
 
-// FOR ... TO ... [STEP]
-if (tok === 'FOR') {
-  const m = s.match(/^FOR\s+([A-Za-z][A-Za-z0-9_]*)\s*=\s*([^:]+?)\s+TO\s+([^:]+?)(?:\s+STEP\s+([^:]+))?$/i);
-  if (!m) throw new Error('Bad FOR syntax: ' + s);
+    // FOR ... TO ... [STEP]
+    if (tok === 'FOR') {
+      // example: FOR I = 1 TO 10 STEP 2
+      console.log(`[FOR] parsing: "${s}"`);
+      const m = s.match(/^FOR\s+([A-Za-z][A-Za-z0-9_]*)\s*=\s*([^:]+?)\s+TO\s+([^:]+?)(?:\s+STEP\s+([^:]+))?$/i);
+      console.log(`[FOR] match? ${m ? 'yes' : 'no'}`);
+      if (!m) throw new Error('Bad FOR syntax: ' + s);
+      const varName = m[1].toUpperCase();
+      const start = this.evalNumeric(m[2]);
+      const end = this.evalNumeric(m[3]);
+      const step = m[4] ? this.evalNumeric(m[4]) : 1;
 
-  const varName = m[1].toUpperCase();
-  const start = this.evalNumeric(m[2]);
-  const end = this.evalNumeric(m[3]);
-  const step = m[4] ? this.evalNumeric(m[4]) : 1;
+      // set initial value
+      this.numericVars.set(varName, start);
 
-  // imposta variabile iniziale
-  this.numericVars.set(varName, start);
+      // push context: store index of the FOR line so NEXT can jump back
+      const ctx: ForContext = { varName, end, step, returnLineIdx: this.pc };
+      this.forStack.push(ctx);
 
-  // registra contesto ciclo nella pila; salva l'indice della riga FOR
-  this.forStack.push({ varName, end, step, returnLineIdx: this.pc });
+      console.log(`[FOR] pushed context: var=${varName} start=${start} end=${end} step=${step} returnIdx=${ctx.returnLineIdx}`);
+      this.io && this.io.debug?.(`[FOR] pushed ${varName} start=${start} end=${end} step=${step} idx=${ctx.returnLineIdx}`);
 
-  return true; // prosegui con la riga successiva (corpo del FOR)
-}
+      return true; // continue to next sequential line after FOR
+    }
 
-// NEXT [var]
-if (tok === 'NEXT') {
-  const maybeVar = s.split(/\s+/)[1];
-  const varName = maybeVar ? maybeVar.toUpperCase() : (this.forStack.length ? this.forStack[this.forStack.length - 1].varName : undefined);
-  if (!varName) throw new Error('NEXT without FOR or variable: ' + s);
+    // NEXT [var]
+    if (tok === 'NEXT') {
+      console.log(`[NEXT] statement: "${s}"`);
+      const maybeVar = s.split(/\s+/)[1];
+      const varName = maybeVar ? maybeVar.toUpperCase() : (this.forStack.length ? this.forStack[this.forStack.length - 1].varName : undefined);
+      if (!varName) throw new Error('NEXT without FOR or variable: ' + s);
 
-  // trova l'ultimo matching ForContext
-  let foundIndex = -1;
-  for (let i = this.forStack.length - 1; i >= 0; i--) {
-    if (this.forStack[i].varName === varName) { foundIndex = i; break; }
-  }
-  if (foundIndex === -1) throw new Error('NEXT without matching FOR: ' + s);
+      // find the last matching ForContext from the stack
+      let foundIndex = -1;
+      for (let i = this.forStack.length - 1; i >= 0; i--) {
+        if (this.forStack[i].varName === varName) { foundIndex = i; break; }
+      }
+      if (foundIndex === -1) throw new Error('NEXT without matching FOR: ' + s);
 
-  const loop = this.forStack[foundIndex];
-  const curVal = (this.numericVars.get(varName) ?? 0) + loop.step;
-  this.numericVars.set(varName, curVal);
+      const loop = this.forStack[foundIndex];
+      const prevVal = this.numericVars.get(varName) ?? 0;
+      const newVal = prevVal + loop.step;
+      this.numericVars.set(varName, newVal);
 
-  const continueLoop = loop.step > 0 ? curVal <= loop.end : curVal >= loop.end;
-  if (continueLoop) {
-    // IMPORTANT: riparti dall'istruzione DOPO la riga FOR
-    // (se invece torni alla riga FOR verrà rieseguita l'inizializzazione e si crea il loop)
-    this.pc = loop.returnLineIdx + 1;
-    return false; // indica che pc è già impostato (non incrementare)
-  } else {
-    // ciclo terminato: rimuovi il ForContext (anche se non è l'ultimo)
-    this.forStack.splice(foundIndex, 1);
-    return true;
-  }
-}
+      console.log(`[NEXT] var=${varName} prev=${prevVal} step=${loop.step} new=${newVal} end=${loop.end} (stackDepth=${this.forStack.length})`);
+      this.io && this.io.debug?.(`[NEXT] var=${varName} prev=${prevVal} step=${loop.step} new=${newVal}`);
 
+      const continueLoop = loop.step > 0 ? newVal <= loop.end : newVal >= loop.end;
+      if (continueLoop) {
+        // jump back to the FOR line's next instruction: we set PC to the line index of FOR,
+        // but execStatement will return false to indicate flow change so runAll will not pc++.
+        this.pc = loop.returnLineIdx;
+        console.log(`[NEXT] continuing loop -> set PC to returnLineIdx ${loop.returnLineIdx} (line ${this.lines[loop.returnLineIdx]?.num})`);
+        this.io && this.io.debug?.(`[NEXT] continuing loop var=${varName} pc=${this.pc}`);
+        return false;
+      } else {
+        // end loop: remove the context (may be nested => remove by index)
+        this.forStack.splice(foundIndex, 1);
+        console.log(`[NEXT] loop finished for ${varName}, popped context. Remaining stack depth=${this.forStack.length}`);
+        this.io && this.io.debug?.(`[NEXT] finished ${varName}`);
+        return true;
+      }
+    }
 
     // IF ... THEN ...  (supports THEN with multiple statements separated by :)
     if (tok === 'IF') {
@@ -340,6 +365,7 @@ if (tok === 'NEXT') {
       const condExpr = m[1].trim();
       const thenPart = m[2].trim();
       const cond = this.evalCondition(condExpr);
+      console.log(`[IF] ${condExpr} => ${cond}`);
       if (cond) {
         // split thenPart by ':' but respect quotes
         const subParts: string[] = [];
@@ -351,20 +377,23 @@ if (tok === 'NEXT') {
           cur += ch;
         }
         if (cur.trim()) subParts.push(cur.trim());
+
         for (const sp of subParts) {
           const ok = await this.execStatement(sp);
-          if (!ok) return false; // propagate flow control
+          if (!ok) {
+            // propagate flow control
+            return false;
+          }
         }
       }
       return true;
     }
 
-    
-    
     if (tok === 'END' || tok === 'STOP') return false;
     if (tok === 'REM') return true;
 
-    // unknown token - ignore (or you can throw)
+    // unknown token - ignore
+    console.warn(`[WARN] Unknown token: ${tok} (stmt="${s}")`);
     return true;
   }
 
@@ -376,7 +405,7 @@ if (tok === 'NEXT') {
       if (this.pc < 0 || this.pc >= this.lines.length) break;
       const line = this.lines[this.pc];
 
-      // split line into statements separated by ':' but keep IF whole (so IF ... THEN ...:... handled by execStatement)
+      // split line into statements separated by ':' but keep IF whole
       const parts: string[] = [];
       let cur = '', inq = false;
       if (/^\s*IF\s+/i.test(line.raw)) {
@@ -391,14 +420,26 @@ if (tok === 'NEXT') {
         if (cur.trim()) parts.push(cur.trim());
       }
 
+      console.log(`\n[RUNALL] PC=${this.pc} Line=${line.num} parts=${parts.length} -> ${JSON.stringify(parts)}`);
+      this.io && this.io.debug?.(`[RUNALL] PC=${this.pc} Line=${line.num}`);
+
       let jumped = false;
       for (const p of parts) {
         const ok = await this.execStatement(p);
-        if (!ok) { jumped = true; break; }
+        if (!ok) {
+          jumped = true;
+          console.log(`[RUNALL] flow control from stmt "${p}" (pc now = ${this.pc})`);
+          break;
+        }
       }
 
-      if (!jumped) this.pc++;
-      // if jumped == true, pc is already set by GOTO/GOSUB/RETURN/NEXT to the correct index
+      if (!jumped) {
+        this.pc++;
+      } else {
+        // if flow-control happened, PC already was set by the statement (GOTO/GOSUB/RETURN/NEXT)
+        // loop will re-enter with the new this.pc
+      }
     }
+    console.log('[RUNALL] Program finished.');
   }
 }
