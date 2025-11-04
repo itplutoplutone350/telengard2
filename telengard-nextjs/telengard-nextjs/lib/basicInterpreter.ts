@@ -283,58 +283,55 @@ export class BasicInterpreter {
       return false;
     }
 
-  // FOR ... TO ... [STEP]
- if (tok === 'FOR') {
- this.io.print("tok2 "+tok);
- this.io.print("istruz2 "+s);
-       
- const m = s.match(/^FOR\s+([A-Za-z][A-Za-z0-9_]*)\s*=\s*([^:]+?)\s+TO\s+([^:]+?)(?:\s+STEP\s+([^:]+))?$/i);
- this.io.print("match2 "+m);
+// FOR ... TO ... [STEP]
+if (tok === 'FOR') {
+  const m = s.match(/^FOR\s+([A-Za-z][A-Za-z0-9_]*)\s*=\s*([^:]+?)\s+TO\s+([^:]+?)(?:\s+STEP\s+([^:]+))?$/i);
+  if (!m) throw new Error('Bad FOR syntax: ' + s);
 
-  if (!m) throw new Error('Bad FOR syntax: ' + s); 
   const varName = m[1].toUpperCase();
   const start = this.evalNumeric(m[2]);
   const end = this.evalNumeric(m[3]);
-  const step = m[4] ? this.evalNumeric(m[4]) : 1;      
+  const step = m[4] ? this.evalNumeric(m[4]) : 1;
+
   // imposta variabile iniziale
   this.numericVars.set(varName, start);
 
-  // registra contesto ciclo nella pila
+  // registra contesto ciclo nella pila; salva l'indice della riga FOR
   this.forStack.push({ varName, end, step, returnLineIdx: this.pc });
 
-  return true; // continua con la riga successiva 
-
+  return true; // prosegui con la riga successiva (corpo del FOR)
 }
- 
 
-    // NEXT [var]
-    if (tok === 'NEXT') {
-      const maybeVar = s.split(/\s+/)[1];
-      const varName = maybeVar ? maybeVar.toUpperCase() : (this.forStack.length ? this.forStack[this.forStack.length - 1].varName : undefined);
-      if (!varName) throw new Error('NEXT without FOR or variable: ' + s);
+// NEXT [var]
+if (tok === 'NEXT') {
+  const maybeVar = s.split(/\s+/)[1];
+  const varName = maybeVar ? maybeVar.toUpperCase() : (this.forStack.length ? this.forStack[this.forStack.length - 1].varName : undefined);
+  if (!varName) throw new Error('NEXT without FOR or variable: ' + s);
 
-      // find the last matching ForContext from the stack (manual findLast)
-      let foundIndex = -1;
-      for (let i = this.forStack.length - 1; i >= 0; i--) {
-        if (this.forStack[i].varName === varName) { foundIndex = i; break; }
-      }
-      if (foundIndex === -1) throw new Error('NEXT without matching FOR: ' + s);
+  // trova l'ultimo matching ForContext
+  let foundIndex = -1;
+  for (let i = this.forStack.length - 1; i >= 0; i--) {
+    if (this.forStack[i].varName === varName) { foundIndex = i; break; }
+  }
+  if (foundIndex === -1) throw new Error('NEXT without matching FOR: ' + s);
 
-      const loop = this.forStack[foundIndex];
-      const curVal = (this.numericVars.get(varName) ?? 0) + loop.step;
-      this.numericVars.set(varName, curVal);
+  const loop = this.forStack[foundIndex];
+  const curVal = (this.numericVars.get(varName) ?? 0) + loop.step;
+  this.numericVars.set(varName, curVal);
 
-      const continueLoop = loop.step > 0 ? curVal <= loop.end : curVal >= loop.end;
-      if (continueLoop) {
-        // set pc back to the FOR line so runAll will execute statements after FOR again
-        this.pc = loop.returnLineIdx;
-        return false; // indicate pc already set
-      } else {
-        // pop that for context (could be not top if nested, remove by index)
-        this.forStack.splice(foundIndex, 1);
-        return true;
-      }
-    }
+  const continueLoop = loop.step > 0 ? curVal <= loop.end : curVal >= loop.end;
+  if (continueLoop) {
+    // IMPORTANT: riparti dall'istruzione DOPO la riga FOR
+    // (se invece torni alla riga FOR verrà rieseguita l'inizializzazione e si crea il loop)
+    this.pc = loop.returnLineIdx + 1;
+    return false; // indica che pc è già impostato (non incrementare)
+  } else {
+    // ciclo terminato: rimuovi il ForContext (anche se non è l'ultimo)
+    this.forStack.splice(foundIndex, 1);
+    return true;
+  }
+}
+
 
     // IF ... THEN ...  (supports THEN with multiple statements separated by :)
     if (tok === 'IF') {
