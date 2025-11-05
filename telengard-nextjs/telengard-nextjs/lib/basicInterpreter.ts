@@ -311,12 +311,12 @@ export class BasicInterpreter {
       this.numericVars.set(varName, start);
 
       //push context: store index of the FOR line so NEXT can jump back
-      const ctx: ForContext = { varName, end, step, returnLineIdx: this.pc };
-      this.forStack.push(ctx);
-      const idxpre=`${ctx.returnLineIdx}`;
-      this.io.print(idxpre);
-      console.log(`[FOR] pushed context: var=${varName} start=${start} end=${end} step=${step}`);
-      this.io && this.io.debug?.(`[FOR] pushed ${varName} start=${start} end=${end} step=${step} idx=${ctx.returnLineIdx}`);
+      //const ctx: ForContext = { varName, end, step, returnLineIdx: this.pc };
+      //this.forStack.push(ctx);
+      //const idxpre=`${ctx.returnLineIdx}`;
+      //this.io.print(idxpre);
+      //console.log(`[FOR] pushed context: var=${varName} start=${start} end=${end} step=${step}`);
+      //this.io && this.io.debug?.(`[FOR] pushed ${varName} start=${start} end=${end} step=${step} idx=${ctx.returnLineIdx}`);
 
       return true; // continue to next sequential line after FOR
     }
