@@ -313,7 +313,7 @@ export class BasicInterpreter {
       //const ctx: ForContext = { varName, end, step, returnLineIdx: this.pc };
       //this.forStack.push(ctx);
 
-      console.log(`[FOR] pushed context: var=${varName} start=${start} end=${end} step=${step} returnIdx=${ctx.returnLineIdx}`);
+      console.log(`[FOR] pushed context: var=${varName} start=${start} end=${end} step=${step} returnIdx=${returnLineIdx}`);
       this.io && this.io.debug?.(`[FOR] pushed ${varName} start=${start} end=${end} step=${step} idx=${ctx.returnLineIdx}`);
 
       return true; // continue to next sequential line after FOR
