@@ -313,6 +313,9 @@ export class BasicInterpreter {
   const ctx: ForContext = { varName, end, step, returnLineIdx: this.pc };
 
   this.io.print(`[FOR]  var=${varName}, start=${start}, end=${end}, step=${step}, returnLineIdx=${ctx.returnLineIdx}`);
+  console.log("[FOR] before push: pc =", this.pc, "type=", typeof this.pc);
+console.log("[FOR] forStack defined?", Array.isArray(this.forStack));
+console.log("[FOR] ctx =", JSON.stringify(ctx));
   //this.forStack.push(ctx);
   this.io.print(`[FOR] Stack length: ${this.forStack.length}`);
 
