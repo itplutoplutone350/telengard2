@@ -305,7 +305,8 @@ export class BasicInterpreter {
       const start = this.evalNumeric(m[2]);
       const end = this.evalNumeric(m[3]);
       const step = m[4] ? this.evalNumeric(m[4]) : 1;
-
+      this.io.print(m[0]);
+      this.io.print(m[1]);
       // set initial value
       this.numericVars.set(varName, start);
 
@@ -313,6 +314,7 @@ export class BasicInterpreter {
       const ctx: ForContext = { varName, end, step, returnLineIdx: this.pc };
       this.forStack.push(ctx);
 
+      this.io.print(${ctx.returnLineIdx});
       console.log(`[FOR] pushed context: var=${varName} start=${start} end=${end} step=${step}`);
       this.io && this.io.debug?.(`[FOR] pushed ${varName} start=${start} end=${end} step=${step} idx=${ctx.returnLineIdx}`);
 
@@ -320,7 +322,7 @@ export class BasicInterpreter {
     }
 
     // NEXT [var]
-    if (tok === 'noNEXT') {
+    if (tok === 'NEXT') {
       console.log(`[NEXT] statement: "${s}"`);
       const maybeVar = s.split(/\s+/)[1];
       const varName = maybeVar ? maybeVar.toUpperCase() : (this.forStack.length ? this.forStack[this.forStack.length - 1].varName : undefined);
