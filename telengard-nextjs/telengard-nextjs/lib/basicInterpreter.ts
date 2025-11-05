@@ -310,10 +310,10 @@ export class BasicInterpreter {
       // set initial value
       this.numericVars.set(varName, start);
      
-  //const ctx: ForContext = { varName, end, step, returnLineIdx: this.pc };
+  const ctx: ForContext = { varName, end, step, returnLineIdx: this.pc };
 
-  this.io.print(`[FOR]  var=${varName}, start=${start}, end=${end}, step=${step}, returnLineIdx=${this.pc}`);
-  this.forStack.push(ctx);
+  this.io.print(`[FOR]  var=${varName}, start=${start}, end=${end}, step=${step}, returnLineIdx=${ctx.returnLineIdx}`);
+  //this.forStack.push(ctx);
   this.io.print(`[FOR] Stack length: ${this.forStack.length}`);
 
       //push context: store index of the FOR line so NEXT can jump back
