@@ -307,11 +307,11 @@ export class BasicInterpreter {
       const step = m[4] ? this.evalNumeric(m[4]) : 1;
 
       // set initial value
-      this.numericVars.set(varName, start);
+      //this.numericVars.set(varName, start);
 
       // push context: store index of the FOR line so NEXT can jump back
-      const ctx: ForContext = { varName, end, step, returnLineIdx: this.pc };
-      this.forStack.push(ctx);
+      //const ctx: ForContext = { varName, end, step, returnLineIdx: this.pc };
+      //this.forStack.push(ctx);
 
       console.log(`[FOR] pushed context: var=${varName} start=${start} end=${end} step=${step} returnIdx=${ctx.returnLineIdx}`);
       this.io && this.io.debug?.(`[FOR] pushed ${varName} start=${start} end=${end} step=${step} idx=${ctx.returnLineIdx}`);
