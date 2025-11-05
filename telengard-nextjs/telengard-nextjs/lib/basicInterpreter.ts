@@ -316,7 +316,7 @@ export class BasicInterpreter {
   console.log("[FOR] before push: pc =", this.pc, "type=", typeof this.pc);
 console.log("[FOR] forStack defined?", Array.isArray(this.forStack));
 console.log("[FOR] ctx =", JSON.stringify(ctx));
-  this.forStack.push(ctx);
+  this.forStack = [...this.forStack, ctx];
   this.io.print(`[FOR] Stack length: ${this.forStack.length}`);
 
       return true; // continue to next sequential line after FOR
