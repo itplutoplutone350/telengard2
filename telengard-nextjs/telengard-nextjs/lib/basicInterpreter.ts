@@ -316,16 +316,8 @@ export class BasicInterpreter {
   console.log("[FOR] before push: pc =", this.pc, "type=", typeof this.pc);
 console.log("[FOR] forStack defined?", Array.isArray(this.forStack));
 console.log("[FOR] ctx =", JSON.stringify(ctx));
-  //this.forStack.push(ctx);
+  this.forStack.push(ctx);
   this.io.print(`[FOR] Stack length: ${this.forStack.length}`);
-
-      //push context: store index of the FOR line so NEXT can jump back
-      //const ctx: ForContext = { varName, end, step, returnLineIdx: this.pc };
-      //this.forStack.push(ctx);
-      //const idxpre=`${ctx.returnLineIdx}`;
-      //this.io.print(idxpre);
-      //console.log(`[FOR] pushed context: var=${varName} start=${start} end=${end} step=${step}`);
-      //this.io && this.io.debug?.(`[FOR] pushed ${varName} start=${start} end=${end} step=${step} idx=${ctx.returnLineIdx}`);
 
       return true; // continue to next sequential line after FOR
     }
