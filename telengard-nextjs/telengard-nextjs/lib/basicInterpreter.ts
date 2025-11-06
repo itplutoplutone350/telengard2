@@ -319,8 +319,6 @@ console.log("[FOR] ctx =", JSON.stringify(ctx));
 this.forStack.push(ctx);
   //    throw new Error("STOP_AFTER_PUSH");
   this.io.print(`[FOR] Stack length: ${this.forStack.length}`);
-  // 🔹 Avanza manualmente alla prossima riga del programma
-  this.pc++;
   return true; // continue to next sequential line after FOR
  }
 
