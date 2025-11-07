@@ -1,2 +1,3 @@
+10 LET Y = 10
 20 PRINT Y
 40 END
