@@ -1,3 +1,2 @@
-10 FOR Y = 1 TO 3
 20 PRINT Y
 40 END
