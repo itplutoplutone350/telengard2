@@ -319,38 +319,7 @@ if (tok === 'FOR') {
 }
     
 // --- NEXT [var] ---
-if (tok === 'NEXT') {
-  const maybeVar = s.split(/\s+/)[1];
-  const varName = maybeVar ? maybeVar.toUpperCase() : (this.forStack.length ? this.forStack[this.forStack.length - 1].varName : undefined);
-  if (!varName) throw new Error('NEXT without FOR or variable: ' + s);
 
-  // trova il contesto corretto (ultimo con lo stesso varName)
-  let foundIndex = -1;
-  for (let i = this.forStack.length - 1; i >= 0; i--) {
-    if (this.forStack[i].varName === varName) { foundIndex = i; break; }
-  }
-  if (foundIndex === -1) throw new Error('NEXT without matching FOR: ' + s);
-
-  const loop = this.forStack[foundIndex];
-  const curVal = (this.numericVars.get(varName) ?? 0) + loop.step;
-  this.numericVars.set(varName, curVal);
-
-  this.io.print(`[NEXT] var=${varName}, prev=${curVal - loop.step}, step=${loop.step}, new=${curVal}, end=${loop.end} (stackDepth=${this.forStack.length})`);
-
-  const continueLoop = loop.step > 0 ? curVal <= loop.end : curVal >= loop.end;
-
-  if (continueLoop) {
-    // 🔹 Torna alla riga *dopo* quella del FOR
-    this.pc = loop.returnLineIdx + 1;
-    this.io.print(`[NEXT] continuing loop -> set PC to returnLineIdx+1 (${this.pc})`);
-    return false;
-  } else {
-    // 🔹 Fine ciclo: rimuovi contesto e prosegui
-    this.forStack.splice(foundIndex, 1);
-    this.io.print(`[NEXT] loop ended -> pop FOR, continue to next line`);
-    return true;
-  }
-}
 
 
     // IF ... THEN ...  (supports THEN with multiple statements separated by :)
