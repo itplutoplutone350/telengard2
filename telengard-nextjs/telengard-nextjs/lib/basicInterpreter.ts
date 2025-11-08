@@ -311,8 +311,8 @@ if (tok === 'FOR') {
   this.numericVars.set(varName, start);
 
   // salva contesto del ciclo
-  const ctx: ForContext = { varName, end, step };
-  this.forStack.push(ctx);
+  //const ctx: ForContext = { varName, end, step };
+  //this.forStack.push(ctx);
 
   this.io.print(`[FOR] var=${varName}, start=${start}, end=${end}, step=${step}, returnLineIdx=${this.pc}`);
   return true; // passa alla prossima riga (subito dopo il FOR)
