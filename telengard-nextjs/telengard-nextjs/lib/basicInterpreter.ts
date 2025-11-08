@@ -1,4 +1,4 @@
-import { TelengardRuntime, RuntimeIO } from './telengardRuntime';
+¹import { TelengardRuntime, RuntimeIO } from './telengardRuntime';
 
 type Line = { num: number; raw: string };
 
@@ -297,26 +297,8 @@ export class BasicInterpreter {
 
 
 // --- FOR ... TO ... [STEP] ---
-if (tok === 'FOR') {
-  this.io.print(`[FOR] parsing: "${s}"`);
-  const m = s.match(/^FOR\s+([A-Za-z][A-Za-z0-9_]*)\s*=\s*([^:]+?)\s+TO\s+([^:]+?)(?:\s+STEP\s+([^:]+))?$/i);
-  if (!m) throw new Error('Bad FOR syntax: ' + s);
 
-  const varName = m[1].toUpperCase();
-  const start = this.evalNumeric(m[2]);
-  const end = this.evalNumeric(m[3]);
-  const step = m[4] ? this.evalNumeric(m[4]) : 1;
-
-  // imposta valore iniziale della variabile
-  this.numericVars.set(varName, start);
-
-  // salva contesto del ciclo
-  //const ctx: ForContext = { varName, end, step };
-  //this.forStack.push(ctx);
-
-  this.io.print(`[FOR] var=${varName}, start=${start}, end=${end}, step=${step}, returnLineIdx=${this.pc}`);
-  return true; // passa alla prossima riga (subito dopo il FOR)
-}
+    
     
 // --- NEXT [var] ---
 
