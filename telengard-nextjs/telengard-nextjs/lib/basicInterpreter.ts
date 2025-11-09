@@ -294,73 +294,86 @@ export class BasicInterpreter {
       return false;
     }
 
+    
     // FOR ... TO ... [STEP]
-    if (tok === 'FOR') {
-      // example: FOR I = 1 TO 10 STEP 2
-      console.log(`[FOR] parsing: "${s}"`);
-      const m = s.match(/^FOR\s+([A-Za-z][A-Za-z0-9_]*)\s*=\s*([^:]+?)\s+TO\s+([^:]+?)(?:\s+STEP\s+([^:]+))?$/i);
-      console.log(`[FOR] match? ${m ? 'yes' : 'no'}`);
-      if (!m) throw new Error('Bad FOR syntax: ' + s);
-      const varName = m[1].toUpperCase();
-      const start = this.evalNumeric(m[2]);
-      const end = this.evalNumeric(m[3]);
-      const step = m[4] ? this.evalNumeric(m[4]) : 1;
+if (tok === 'FOR') {
+  console.log(`[FOR] parsing: "${s}"`);
+  const m = s.match(/^FOR\s+([A-Za-z][A-Za-z0-9_]*)\s*=\s*([^:]+?)\s+TO\s+([^:]+?)(?:\s+STEP\s+([^:]+))?$/i);
+  if (!m) throw new Error('Bad FOR syntax: ' + s);
 
-      // set initial value
-      this.numericVars.set(varName, start);
-     
-      const ctx: ForContext = { varName, end, step, returnLineIdx: this.pc };
+  const varName = m[1].toUpperCase();
+  const start = this.evalNumeric(m[2]);
+  const end = this.evalNumeric(m[3]);
+  const step = m[4] ? this.evalNumeric(m[4]) : 1;
 
-  this.io.print(`[FOR]  var=${varName}, start=${start}, end=${end}, step=${step}, returnLineIdx=${ctx.returnLineIdx}`);
-  console.log("[FOR] before push: pc =", this.pc, "type=", typeof this.pc);
-  console.log("[FOR] forStack defined?", Array.isArray(this.forStack));
-  console.log("[FOR] ctx =", JSON.stringify(ctx));
+  // Inizializza variabile
+  this.numericVars.set(varName, start);
+
+  // Crea contesto ciclo
+  const ctx: ForContext = {
+    varName,
+    end,
+    step,
+    returnLineIdx: this.pc // indice del FOR nel codice
+  };
+
+  // Controlla se un vecchio ciclo con lo stesso nome è ancora nello stack → lo rimuove
+  const existingIndex = this.forStack.findIndex(f => f.varName === varName);
+  if (existingIndex >= 0) {
+    console.warn(`[FOR] Overwriting previous FOR for variable ${varName}`);
+    this.forStack.splice(existingIndex, 1);
+  }
+
+  // Inserisce nel forStack
   this.forStack.push(ctx);
-  // throw new Error("STOP_AFTER_PUSH");
-  this.io.print(`[FOR] Stack length: ${this.forStack.length}`);
-  return true; // continue to next sequential line after FOR
-    }
 
-    // NEXT [var]
-    if (tok === 'NEXT') {
-      console.log(`[NEXT] statement: "${s}"`);
-      const maybeVar = s.split(/\s+/)[1];
-      const varName = maybeVar ? maybeVar.toUpperCase() : (this.forStack.length ? this.forStack[this.forStack.length - 1].varName : undefined);
-      if (!varName) throw new Error('NEXT without FOR or variable: ' + s);
+  this.io.print(`[FOR] ${varName}=${start} TO ${end} STEP ${step}`);
+  console.log(`[FOR] var=${varName}, start=${start}, end=${end}, step=${step}, pc=${this.pc}`);
 
-      // find the last matching ForContext from the stack
-      let foundIndex = -1;
-      for (let i = this.forStack.length - 1; i >= 0; i--) {
-        if (this.forStack[i].varName === varName) { foundIndex = i; break; }
-      }
-      if (foundIndex === -1) throw new Error('NEXT without matching FOR: ' + s);
+  // passa alla prossima istruzione
+  return true;
+}
 
-      const loop = this.forStack[foundIndex];
-      const prevVal = this.numericVars.get(varName) ?? 0;
-      const newVal = prevVal + loop.step;
-      this.numericVars.set(varName, newVal);
 
-      console.log(`[NEXT] var=${varName} prev=${prevVal} step=${loop.step} new=${newVal} end=${loop.end} (stackDepth=${this.forStack.length})`);
-      this.io && this.io.debug?.(`[NEXT] var=${varName} prev=${prevVal} step=${loop.step} new=${newVal}`);
+// NEXT [var]
+if (tok === 'NEXT') {
+  console.log(`[NEXT] statement: "${s}"`);
+  const maybeVar = s.split(/\s+/)[1];
+  const varName = maybeVar
+    ? maybeVar.toUpperCase()
+    : (this.forStack.length ? this.forStack[this.forStack.length - 1].varName : undefined);
+  if (!varName) throw new Error('NEXT without FOR or variable: ' + s);
 
-      const continueLoop = loop.step > 0 ? newVal <= loop.end : newVal >= loop.end;
-      if (continueLoop) {
-        // jump back to the FOR line's next instruction: we set PC to the line index of FOR,
-        // but execStatement will return false to indicate flow change so runAll will not pc++.
-        
-        this.pc = loop.returnLineIdx;
-        this.pc++;
-        console.log(`[NEXT] continuing loop -> set PC to returnLineIdx ${loop.returnLineIdx} (line ${this.lines[loop.returnLineIdx]?.num})`);
-        this.io && this.io.debug?.(`[NEXT] continuing loop var=${varName} pc=${this.pc}`);
-        return false;
-      } else {
-        // end loop: remove the context (may be nested => remove by index)
-        this.forStack.splice(foundIndex, 1);
-        console.log(`[NEXT] loop finished for ${varName}, popped context. Remaining stack depth=${this.forStack.length}`);
-        this.io && this.io.debug?.(`[NEXT] finished ${varName}`);
-        return true;
-      }
-    }
+  // Trova il FOR corrispondente nello stack (partendo dal fondo)
+  let foundIndex = -1;
+  for (let i = this.forStack.length - 1; i >= 0; i--) {
+    if (this.forStack[i].varName === varName) { foundIndex = i; break; }
+  }
+  if (foundIndex === -1) throw new Error('NEXT without matching FOR: ' + s);
+
+  const loop = this.forStack[foundIndex];
+  const prevVal = this.numericVars.get(varName) ?? 0;
+  const newVal = prevVal + loop.step;
+  this.numericVars.set(varName, newVal);
+
+  const continueLoop = loop.step > 0 ? newVal <= loop.end : newVal >= loop.end;
+  console.log(`[NEXT] ${varName}: ${prevVal} -> ${newVal} (end=${loop.end}, step=${loop.step})`);
+  this.io.print(`${varName}=${newVal}`);
+
+  if (continueLoop) {
+    // Torna alla riga dopo il FOR
+    this.pc = loop.returnLineIdx + 1;
+    console.log(`[NEXT] continue ${varName}, jump to line index ${this.pc}`);
+    return false;
+  } else {
+    // Fine ciclo
+    this.forStack.splice(foundIndex, 1);
+    console.log(`[NEXT] loop done for ${varName}, popped context. stackDepth=${this.forStack.length}`);
+    this.io.print(`END FOR ${varName}`);
+    return true;
+  }
+}
+
 
     // IF ... THEN ...  (supports THEN with multiple statements separated by :)
     if (tok === 'IF') {
