@@ -305,21 +305,20 @@ export class BasicInterpreter {
       const start = this.evalNumeric(m[2]);
       const end = this.evalNumeric(m[3]);
       const step = m[4] ? this.evalNumeric(m[4]) : 1;
-      this.io.print(m[0]);
-      this.io.print(m[1]);
+
       // set initial value
       this.numericVars.set(varName, start);
      
-  const ctx: ForContext = { varName, end, step, returnLineIdx: this.pc };
+      const ctx: ForContext = { varName, end, step, returnLineIdx: this.pc };
 
   this.io.print(`[FOR]  var=${varName}, start=${start}, end=${end}, step=${step}, returnLineIdx=${ctx.returnLineIdx}`);
   console.log("[FOR] before push: pc =", this.pc, "type=", typeof this.pc);
-console.log("[FOR] forStack defined?", Array.isArray(this.forStack));
-console.log("[FOR] ctx =", JSON.stringify(ctx));
-this.forStack.push(ctx);
-// throw new Error("STOP_AFTER_PUSH");
-this.io.print(`[FOR] Stack length: ${this.forStack.length}`);
-return true; // continue to next sequential line after FOR
+  console.log("[FOR] forStack defined?", Array.isArray(this.forStack));
+  console.log("[FOR] ctx =", JSON.stringify(ctx));
+  this.forStack.push(ctx);
+  // throw new Error("STOP_AFTER_PUSH");
+  this.io.print(`[FOR] Stack length: ${this.forStack.length}`);
+  return true; // continue to next sequential line after FOR
     }
 
     // NEXT [var]
