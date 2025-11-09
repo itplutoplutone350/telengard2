@@ -348,7 +348,9 @@ return true; // continue to next sequential line after FOR
       if (continueLoop) {
         // jump back to the FOR line's next instruction: we set PC to the line index of FOR,
         // but execStatement will return false to indicate flow change so runAll will not pc++.
+        
         this.pc = loop.returnLineIdx;
+        this.pc++;
         console.log(`[NEXT] continuing loop -> set PC to returnLineIdx ${loop.returnLineIdx} (line ${this.lines[loop.returnLineIdx]?.num})`);
         this.io && this.io.debug?.(`[NEXT] continuing loop var=${varName} pc=${this.pc}`);
         return false;
