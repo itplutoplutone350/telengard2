@@ -54,7 +54,6 @@ export class BasicInterpreter {
     if (idx === undefined) throw new Error(`Line ${n} not found`);
     this.pc = idx;
     console.log(`[GOTO] set PC -> index ${idx} (line ${n})`);
-    this.io && this.io.debug?.(`[GOTO] set PC -> index ${idx} (line ${n})`);
   }
 
   // -----------------------
@@ -64,27 +63,17 @@ export class BasicInterpreter {
     if (!expr) return 0;
     let e = expr.trim();
 
-    // RND(x): if x <= 1 return float in [0,1), else integer 0..x-1 (keeps your interpreter convention)
     e = e.replace(/RND\s*\(([^)]*)\)/gi, (_m, arg) => {
       const val = this.evalNumeric(arg);
-      if (val <= 1) {
-        const r = this.runtime.rnd();
-        console.log(`[RND] RND(${val}) => ${r} (float)`);
-        return String(r);
-      }
-      const ri = Math.floor(this.runtime.rnd() * val);
-      console.log(`[RND] RND(${val}) => ${ri} (int)`);
-      return String(ri);
+      if (val <= 1) return String(this.runtime.rnd());
+      return String(Math.floor(this.runtime.rnd() * val));
     });
 
-    // INT(x)
     e = e.replace(/INT\s*\(([^)]*)\)/gi, (_m, arg) => String(Math.floor(this.evalNumeric(arg))));
 
-    // PEEK(x) and USR(x) usage as function calls (evaluate inner args)
     e = e.replace(/PEEK\s*\(([^)]*)\)/gi, (_m, arg) => `this.runtime.peek(${Math.floor(this.evalNumeric(arg))})`);
     e = e.replace(/USR\s*\(([^)]*)\)/gi, (_m, arg) => `this.runtime.usr(${Math.floor(this.evalNumeric(arg))})`);
 
-    // Replace numeric variables (bare identifiers)
     e = e.replace(/\b([A-Za-z][A-Za-z0-9_]*)\b/g, (m) => {
       const up = m.toUpperCase();
       if (this.numericVars.has(up)) return String(this.numericVars.get(up));
@@ -96,8 +85,7 @@ export class BasicInterpreter {
       const v = fn.call(this, this.runtime);
       const n = Number(v);
       return isNaN(n) ? 0 : n;
-    } catch (err) {
-      // fallback
+    } catch {
       const n = Number(e);
       return isNaN(n) ? 0 : n;
     }
@@ -110,11 +98,9 @@ export class BasicInterpreter {
     if (!expr) return '';
     let e = expr.trim();
 
-    // Literal string "..."
     const literal = e.match(/^"(.*)"$/s);
     if (literal) return literal[1];
 
-    // Replace string variables like NAME$ with their JSON value so expressions like "HAIL " + N$ work
     e = e.replace(/\b([A-Za-z][A-Za-z0-9_]*)\$/g, (_m, v) => {
       const key = v.toUpperCase() + '$';
       const val = this.stringVars.get(key) ?? '';
@@ -131,35 +117,35 @@ export class BasicInterpreter {
   }
 
   // -----------------------
-  // Condition evaluator (supports string vars with $ and numeric vars)
+  // Condition evaluator (patched with AND/OR support)
   // -----------------------
   private evalCondition(cond: string): boolean {
     if (!cond) return false;
     let c = cond.trim().replace(/<>/g, '!=');
 
-    // Replace string vars first (NAME$ => "value")
+    // ✅ PATCH 1: Support BASIC logical operators
+    c = c.replace(/\bAND\b/gi, '&&').replace(/\bOR\b/gi, '||');
+
     c = c.replace(/\b([A-Za-z][A-Za-z0-9_]*)\$/g, (_m, name) => {
       const key = name.toUpperCase() + '$';
       const val = this.stringVars.get(key) ?? '';
       return JSON.stringify(val);
     });
 
-    // Replace numeric vars (bare identifiers)
     c = c.replace(/\b([A-Za-z][A-Za-z0-9_]*)\b/g, (m) => {
       const up = m.toUpperCase();
       if (this.numericVars.has(up)) return String(this.numericVars.get(up));
       return m;
     });
 
-    // Replace single = with == but avoid <= >= !=
     c = c.replace(/([^<>=!])=([^=])/g, (_m, a, b) => `${a}==${b}`);
     c = c.replace(/==+/g, '==');
 
     try {
       const fn = new Function('return (' + c + ');');
       return Boolean(fn.call(this));
-    } catch (err) {
-      console.warn('[evalCondition] Error evaluating:', c, err);
+    } catch {
+      console.warn('[evalCondition] Error evaluating:', c);
       return false;
     }
   }
@@ -175,18 +161,13 @@ export class BasicInterpreter {
     if (name.endsWith('$')) {
       const v = this.evalString(rhs);
       this.stringVars.set(name, v);
-      console.log(`[ASSIGN] ${name} = "${v}"`);
     } else {
       const v = this.evalNumeric(rhs);
       this.numericVars.set(name, v);
-      console.log(`[ASSIGN] ${name} = ${v}`);
     }
     return true;
   }
 
-  // -----------------------
-  // PRINT args
-  // -----------------------
   private evalPrintArgs(arg: string): string {
     if (!arg) return '';
     const parts: string[] = [];
@@ -214,25 +195,16 @@ export class BasicInterpreter {
   }
 
   // -----------------------
-  // Execute a single statement
-  // Return: true = continue sequentially (pc++), false = flow control changed pc (GOTO/GOSUB/RETURN/NEXT) or program ended
+  // Execute one statement
   // -----------------------
   private async execStatement(stmt: string): Promise<boolean> {
     const s = stmt.trim();
     if (!s) return true;
     const tok = s.split(/\s+/)[0].toUpperCase();
 
-    console.log(`[EXEC] PC=${this.pc} Line=${this.lines[this.pc]?.num ?? 'N/A'} TOK=${tok} STMT="${s}"`);
-    this.io && this.io.debug?.(`[EXEC] PC=${this.pc} TOK=${tok} STMT="${s}"`);
+    if (tok === 'LET' || (s.includes('=') && !s.startsWith('IF') && !s.startsWith('FOR')))
+      return this.execAssign(s.replace(/^LET\s+/i, ''));
 
-    // LET / assignment (also bare assignments but not FOR and not IF)
-    if (tok === 'LET' || (s.includes('=') && !s.startsWith('IF') && !s.startsWith('FOR'))) {
-      const m = s.match(/^LET\s+(.+)$/i);
-      const expr = m ? m[1] : s;
-      return this.execAssign(expr);
-    }
-
-    // PRINT
     if (tok === 'PRINT') {
       const rest = s.substring(5).trim();
       const out = this.evalPrintArgs(rest);
@@ -240,151 +212,34 @@ export class BasicInterpreter {
       return true;
     }
 
-    // INPUT
-    if (tok === 'INPUT') {
-      let rest = s.substring(5).trim();
-      let prompt = '';
-      if (rest.startsWith('"')) {
-        const m = rest.match(/^"([^"]*)"\s*[,;]?\s*(.*)$/);
-        if (m) { prompt = m[1]; rest = m[2]; }
-      }
-      const varName = rest.trim();
-      await new Promise<void>((resolve) => {
-        const resolver = (val: string) => {
-          if (varName.endsWith('$')) {
-            const strVal = val.trim().replace(/^"(.*)"$/, '$1');
-            this.stringVars.set(varName.toUpperCase(), strVal);
-          } else {
-            const numVal = Number(val) || 0;
-            this.numericVars.set(varName.toUpperCase(), numVal);
-          }
-          this.setInputResolver(null);
-          resolve();
-        };
-        this.setInputResolver(resolver);
-        if (prompt) this.io.print(prompt);
-        else this.io.print('');
-      });
-      return true;
-    }
-
-    // GOTO
     if (tok === 'GOTO') {
       const n = Number(s.substring(4).trim());
-      console.log(`[EXEC] GOTO ${n}`);
       this.gotoLineNumber(n);
       return false;
     }
 
-    // GOSUB
     if (tok === 'GOSUB') {
       const n = Number(s.substring(6).trim());
-      console.log(`[EXEC] GOSUB ${n} (push return index ${this.pc + 1})`);
       this.callStack.push(this.pc + 1);
       this.gotoLineNumber(n);
       return false;
     }
 
-    // RETURN
     if (tok === 'RETURN') {
       const ret = this.callStack.pop();
       if (ret === undefined) throw new Error('RETURN without GOSUB');
-      console.log(`[EXEC] RETURN -> index ${ret}`);
       this.pc = ret;
       return false;
     }
 
-    
-    // FOR ... TO ... [STEP]
-if (tok === 'FOR') {
-  console.log(`[FOR] parsing: "${s}"`);
-  const m = s.match(/^FOR\s+([A-Za-z][A-Za-z0-9_]*)\s*=\s*([^:]+?)\s+TO\s+([^:]+?)(?:\s+STEP\s+([^:]+))?$/i);
-  if (!m) throw new Error('Bad FOR syntax: ' + s);
-
-  const varName = m[1].toUpperCase();
-  const start = this.evalNumeric(m[2]);
-  const end = this.evalNumeric(m[3]);
-  const step = m[4] ? this.evalNumeric(m[4]) : 1;
-
-  // Inizializza variabile
-  this.numericVars.set(varName, start);
-
-  // Crea contesto ciclo
-  const ctx: ForContext = {
-    varName,
-    end,
-    step,
-    returnLineIdx: this.pc // indice del FOR nel codice
-  };
-
-  // Controlla se un vecchio ciclo con lo stesso nome è ancora nello stack → lo rimuove
-  const existingIndex = this.forStack.findIndex(f => f.varName === varName);
-  if (existingIndex >= 0) {
-    console.warn(`[FOR] Overwriting previous FOR for variable ${varName}`);
-    this.forStack.splice(existingIndex, 1);
-  }
-
-  // Inserisce nel forStack
-  this.forStack.push(ctx);
-
-  this.io.print(`[FOR] ${varName}=${start} TO ${end} STEP ${step}`);
-  console.log(`[FOR] var=${varName}, start=${start}, end=${end}, step=${step}, pc=${this.pc}`);
-
-  // passa alla prossima istruzione
-  return true;
-}
-
-
-// NEXT [var]
-if (tok === 'NEXT') {
-  console.log(`[NEXT] statement: "${s}"`);
-  const maybeVar = s.split(/\s+/)[1];
-  const varName = maybeVar
-    ? maybeVar.toUpperCase()
-    : (this.forStack.length ? this.forStack[this.forStack.length - 1].varName : undefined);
-  if (!varName) throw new Error('NEXT without FOR or variable: ' + s);
-
-  // Trova il FOR corrispondente nello stack (partendo dal fondo)
-  let foundIndex = -1;
-  for (let i = this.forStack.length - 1; i >= 0; i--) {
-    if (this.forStack[i].varName === varName) { foundIndex = i; break; }
-  }
-  if (foundIndex === -1) throw new Error('NEXT without matching FOR: ' + s);
-
-  const loop = this.forStack[foundIndex];
-  const prevVal = this.numericVars.get(varName) ?? 0;
-  const newVal = prevVal + loop.step;
-  this.numericVars.set(varName, newVal);
-
-  const continueLoop = loop.step > 0 ? newVal <= loop.end : newVal >= loop.end;
-  console.log(`[NEXT] ${varName}: ${prevVal} -> ${newVal} (end=${loop.end}, step=${loop.step})`);
-  this.io.print(`${varName}=${newVal}`);
-
-  if (continueLoop) {
-    // Torna alla riga dopo il FOR
-    this.pc = loop.returnLineIdx + 1;
-    console.log(`[NEXT] continue ${varName}, jump to line index ${this.pc}`);
-    return false;
-  } else {
-    // Fine ciclo
-    this.forStack.splice(foundIndex, 1);
-    console.log(`[NEXT] loop done for ${varName}, popped context. stackDepth=${this.forStack.length}`);
-    this.io.print(`END FOR ${varName}`);
-    return true;
-  }
-}
-
-
-    // IF ... THEN ...  (supports THEN with multiple statements separated by :)
+    // IF ... THEN ...
     if (tok === 'IF') {
       const m = s.match(/^IF\s+(.+?)\s+THEN\s+(.*)$/i);
       if (!m) return true;
       const condExpr = m[1].trim();
       const thenPart = m[2].trim();
       const cond = this.evalCondition(condExpr);
-      console.log(`[IF] ${condExpr} => ${cond}`);
       if (cond) {
-        // split thenPart by ':' but respect quotes
         const subParts: string[] = [];
         let cur = '', inq = false;
         for (let i = 0; i < thenPart.length; i++) {
@@ -394,13 +249,9 @@ if (tok === 'NEXT') {
           cur += ch;
         }
         if (cur.trim()) subParts.push(cur.trim());
-
         for (const sp of subParts) {
           const ok = await this.execStatement(sp);
-          if (!ok) {
-            // propagate flow control
-            return false;
-          }
+          if (!ok) return false;
         }
       }
       return true;
@@ -409,20 +260,20 @@ if (tok === 'NEXT') {
     if (tok === 'END' || tok === 'STOP') return false;
     if (tok === 'REM') return true;
 
-    // unknown token - ignore
-    console.warn(`[WARN] Unknown token: ${tok} (stmt="${s}")`);
     return true;
   }
 
   // -----------------------
-  // Main loop
+  // Main loop (patched with async yield)
   // -----------------------
   async runAll(): Promise<void> {
     while (true) {
       if (this.pc < 0 || this.pc >= this.lines.length) break;
-      const line = this.lines[this.pc];
 
-      // split line into statements separated by ':' but keep IF whole
+      // ✅ PATCH 2: allow UI refresh in loops
+      await new Promise(r => setTimeout(r, 0));
+
+      const line = this.lines[this.pc];
       const parts: string[] = [];
       let cur = '', inq = false;
       if (/^\s*IF\s+/i.test(line.raw)) {
@@ -437,25 +288,13 @@ if (tok === 'NEXT') {
         if (cur.trim()) parts.push(cur.trim());
       }
 
-      console.log(`\n[RUNALL] PC=${this.pc} Line=${line.num} parts=${parts.length} -> ${JSON.stringify(parts)}`);
-      this.io && this.io.debug?.(`[RUNALL] PC=${this.pc} Line=${line.num}`);
-
       let jumped = false;
       for (const p of parts) {
         const ok = await this.execStatement(p);
-        if (!ok) {
-          jumped = true;
-          console.log(`[RUNALL] flow control from stmt "${p}" (pc now = ${this.pc})`);
-          break;
-        }
+        if (!ok) { jumped = true; break; }
       }
 
-      if (!jumped) {
-        this.pc++;
-      } else {
-        // if flow-control happened, PC already was set by the statement (GOTO/GOSUB/RETURN/NEXT)
-        // loop will re-enter with the new this.pc
-      }
+      if (!jumped) this.pc++;
     }
     console.log('[RUNALL] Program finished.');
   }
