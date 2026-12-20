@@ -185,7 +185,7 @@ export default function Maze({ onEvent }: { onEvent?: (msg: string) => void }) {
     <div style={{ background: '#111827', padding: 12, borderRadius: 8, marginBottom: 16 }}>
       <style>{`@keyframes telengard-blink { 0%,100% { opacity: 1; transform: scale(1.15); } 50% { opacity: 0.15; transform: scale(0.9); } } .telengard-player { animation: telengard-blink 0.8s steps(1) infinite; display:inline-block; }`}</style>
       <div style={{ display: 'flex', justifyContent: 'space-between', flexWrap: 'wrap', gap: 8, marginBottom: 8 }}>
-        <strong>🗺️ Labirinto — Livello {level}</strong>
+        <strong>🗺️ Labirinto — Livello {level} <span style={{color:'#9ca3af',fontSize:11}}>(muri a caselle v3)</span></strong>
         <span>❤️ HP {hp} · 💰 Oro {gold} · 🧪 Pozioni {potions}{defending ? ' · 🛡️ in difesa' : ''}</span>
         <button onClick={() => { setSeed(s => s + 1); setHp(20); say('Nuovo labirinto generato.'); }} style={{ ...btn, fontSize: 13, padding: '6px 10px' }}>🎲 Nuovo labirinto</button>
       </div>
@@ -201,7 +201,9 @@ export default function Maze({ onEvent }: { onEvent?: (msg: string) => void }) {
             <div key={`${x}-${y}`} style={{
               aspectRatio: '1', display: 'flex', alignItems: 'center', justifyContent: 'center',
               fontSize: 'clamp(8px, 1.6vw, 16px)',
-              background: isWall ? '#4b5563' : isPlayer ? '#713f12' : '#111827',
+              background: isWall ? '#6b7280' : isPlayer ? '#713f12' : (Math.abs(x-player.x)+Math.abs(y-player.y)===1 ? '#14532d' : '#111827'),
+              outline: (!isWall && Math.abs(x-player.x)+Math.abs(y-player.y)===1) ? '2px solid #22c55e' : undefined,
+              outlineOffset: -2,
               boxSizing: 'border-box',
             }}>{isPlayer ? <span className="telengard-player">{icon}</span> : icon}</div>
           );
@@ -209,6 +211,10 @@ export default function Maze({ onEvent }: { onEvent?: (msg: string) => void }) {
       </div>
 
       <div style={{ marginTop: 10, minHeight: 22, color: '#fde68a' }}>{message}</div>
+      <div style={{ fontSize: 12, color: '#9ca3af' }}>
+        Posizione ({player.x}, {player.y}) · Passaggi liberi evidenziati in verde:{' '}
+        {[['Nord',0,-1],['Est',1,0],['Sud',0,1],['Ovest',-1,0]].filter(([,dx,dy]) => isFloor(player.x+(dx as number), player.y+(dy as number))).map(([n]) => n).join(', ') || 'nessuno'}
+      </div>
 
       <div style={{ display: 'flex', gap: 6, justifyContent: 'center', flexWrap: 'wrap', marginTop: 8 }}>
         <button style={{ ...btn, fontSize: 14 }} onClick={attack}>⚔️ Attacca (F)</button>
