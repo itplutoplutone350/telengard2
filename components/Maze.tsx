@@ -60,6 +60,38 @@ function generateMaze(): boolean[][] {
     const y = 1 + Math.floor(Math.random() * (GH - 2));
     if ((x % 2 === 0) !== (y % 2 === 0)) grid[y][x] = false;
   }
+  // Ripara eventuali zone chiuse: finché esiste pavimento non raggiungibile da (1,1),
+  // apri il muro che lo separa dalla zona raggiungibile.
+  for (let guard = 0; guard < 500; guard++) {
+    const seen = new Set<string>(['1,1']);
+    const queue: Pos[] = [{ x: 1, y: 1 }];
+    while (queue.length) {
+      const c = queue.pop()!;
+      for (const d of dirs) {
+        const nx = c.x + d.dx, ny = c.y + d.dy;
+        if (nx >= 0 && nx < GW && ny >= 0 && ny < GH && !grid[ny][nx] && !seen.has(`${nx},${ny}`)) {
+          seen.add(`${nx},${ny}`); queue.push({ x: nx, y: ny });
+        }
+      }
+    }
+    let fixed = false;
+    for (let y = 1; y < GH - 1 && !fixed; y++) {
+      for (let x = 1; x < GW - 1 && !fixed; x++) {
+        if (!grid[y][x] && !seen.has(`${x},${y}`)) {
+          // cerca un muro adiacente che confina con la zona raggiungibile e aprilo
+          for (const d of dirs) {
+            const wx = x + d.dx, wy = y + d.dy;
+            const bx = x + d.dx * 2, by = y + d.dy * 2;
+            if (bx >= 0 && bx < GW && by >= 0 && by < GH && grid[wy][wx] && seen.has(`${bx},${by}`)) {
+              grid[wy][wx] = false; fixed = true; break;
+            }
+          }
+          if (!fixed) { grid[y][x] = true; fixed = true; } // pavimento isolato: diventa muro
+        }
+      }
+    }
+    if (!fixed) break;
+  }
   return grid;
 }
 
@@ -73,7 +105,7 @@ export default function Maze({ onEvent }: { onEvent?: (msg: string) => void }) {
   const [potions, setPotions] = useState(1);
   const [defending, setDefending] = useState(false);
   const [message, setMessage] = useState('Esplora il labirinto: frecce, WASD o pulsanti. I mostri possono apparire a caso e si muovono.');
-  type Monster = { pos: Pos; icon: string; hp: number; name: string; rank: number; mlevel: number; undead: boolean; special: string };
+  type Monster = { pos: Pos; icon: string; hp: number; name: string; rank: number; mlevel: number; undead: boolean; special: string; revealed: boolean };
   const [monsters, setMonsters] = useState<Monster[]>([]);
   const [xp, setXp] = useState(0);
   const [charLevel, setCharLevel] = useState(1);
@@ -105,7 +137,7 @@ export default function Maze({ onEvent }: { onEvent?: (msg: string) => void }) {
 
   const say = (msg: string) => { setMessage(msg); onEvent?.(msg); };
 
-  // A ogni turno: i mostri si muovono a caso; con probabilità ~18% ne appare uno nuovo (max 5).
+  // A ogni turno: i mostri si muovono a caso; con probabilità ~35% ne appare uno nuovo (max 6), nascosto finché non lo scopri.
   const monsterTurn = useCallback((playerPos: Pos, current: Monster[]) => {
     let next = current.map(m => { if (m.special === 'regenerate') m = { ...m, hp: m.hp + 1 };
       if (Math.random() < 0.4) return m;
@@ -117,7 +149,7 @@ export default function Maze({ onEvent }: { onEvent?: (msg: string) => void }) {
       if (pos.x === playerPos.x && pos.y === playerPos.y) return m;
       return { ...m, pos };
     });
-    if (next.length < 5 && Math.random() < 0.18) {
+    if (next.length < 6 && Math.random() < 0.35) {
       const pos = randomFloor([playerPos, exit, ...next.map(m => m.pos)]);
       // Tipo scelto con rango pesato verso il basso ai primi livelli, come in Telengard
       const maxRank = Math.min(20, 4 + level * 3);
@@ -125,9 +157,18 @@ export default function Maze({ onEvent }: { onEvent?: (msg: string) => void }) {
       const type = MONSTER_TYPES[rank - 1];
       const mlevel = Math.max(1, level + Math.floor(Math.random() * 3) - 1);
       const hp = Math.max(2, Math.round(mlevel * (1 + rank * 0.55) + Math.random() * 6));
-      next = [...next, { pos, icon: type.icon, hp, name: type.name, rank, mlevel, undead: type.undead, special: type.special }];
-      say(`${type.icon} Un ${type.name} di livello ${mlevel}${type.undead ? ' (non morto)' : ''} appare nel labirinto!`);
+      next = [...next, { pos, icon: type.icon, hp, name: type.name, rank, mlevel, undead: type.undead, special: type.special, revealed: false }];
+      // Nessun avviso a priori: lo scopri solo avvicinandoti
+      say('Senti un rumore nel buio…');
     }
+    next = next.map(m => {
+      const dist = Math.abs(m.pos.x - playerPos.x) + Math.abs(m.pos.y - playerPos.y);
+      if (!m.revealed && dist <= 2) {
+        say(`${m.icon} Scopri un ${m.name} di livello ${m.mlevel}${m.undead ? ' (non morto)' : ''}!`);
+        return { ...m, revealed: true };
+      }
+      return m;
+    });
     setMonsters(next);
     return next;
   }, [isFloor, randomFloor, exit, level]);
@@ -239,7 +280,7 @@ export default function Maze({ onEvent }: { onEvent?: (msg: string) => void }) {
       <div style={{ display: 'grid', gridTemplateColumns: `repeat(${GW}, 1fr)`, background: '#030712', border: '2px solid #374151' }}>
         {grid.map((row, y) => row.map((isWall, x) => {
           const isPlayer = player.x === x && player.y === y;
-          const monster = monsters.find(m => m.pos.x === x && m.pos.y === y);
+          const monster = monsters.find(m => m.revealed && m.pos.x === x && m.pos.y === y);
           const object = objects.find(o => o.pos.x === x && o.pos.y === y);
           const isExit = exit.x === x && exit.y === y;
           const icon = isPlayer ? '🧙' : monster ? monster.icon : object ? object.icon : isExit ? '🚪' : '';
