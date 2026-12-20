@@ -147,6 +147,13 @@ export default function Maze({ onEvent, focusTeam }: { onEvent?: (msg: string, c
   const [seed, setSeed] = useState(0);
   const { grid, doors } = useMemo(() => generateMaze(), [seed]);
   const [player, setPlayer] = useState<Pos>({ x: 1, y: 1 });
+  // Il tuo team: tu sei il capo, i compagni ti seguono in fila
+  const PLAYER_TEAM = 'Umani — Compagnia della Corona';
+  const [companions, setCompanions] = useState<{ pos: Pos; hp: number; icon: string }[]>([
+    { pos: { x: 1, y: 1 }, hp: 14, icon: '🛡️' },
+    { pos: { x: 1, y: 1 }, hp: 12, icon: '🏹' },
+  ]);
+  const trailRef = useRef<Pos[]>([]);
   const [hp, setHp] = useState(20);
   const [gold, setGold] = useState(0);
   const [level, setLevel] = useState(1);
@@ -271,8 +278,9 @@ export default function Maze({ onEvent, focusTeam }: { onEvent?: (msg: string, c
     drawIcon('🏁', exit.x, exit.y);
     for (const o of objects) drawIcon(o.icon, o.pos.x, o.pos.y);
     for (const m of monsters) drawIcon(m.icon, m.pos.x, m.pos.y);
+    for (const c of companions) drawIcon(c.icon, c.pos.x, c.pos.y);
     if (blink) drawIcon('🧙', player.x, player.y);
-  }, [grid, doors, monsters, player, objects, exit, camX, camY, blink, VIEW_W, VIEW_H]);
+  }, [grid, doors, monsters, player, objects, exit, camX, camY, blink, VIEW_W, VIEW_H, companions]);
 
   const onCanvasClick = (e: React.MouseEvent<HTMLCanvasElement>) => {
     if (dragRef.current?.moved) return;
@@ -368,6 +376,8 @@ export default function Maze({ onEvent, focusTeam }: { onEvent?: (msg: string, c
   // esplorano i dintorni e combattono mostri di razza diversa.
   const worldTurnRef = useRef(0);
   const playerRef = useRef(player);
+  const goldRef = useRef(gold); useEffect(() => { goldRef.current = gold; }, [gold]);
+  const charLevelRef = useRef(charLevel); useEffect(() => { charLevelRef.current = charLevel; }, [charLevel]);
   useEffect(() => { playerRef.current = player; }, [player]);
   const monstersRef = useRef<Monster[]>([]);
   useEffect(() => { monstersRef.current = monsters; }, [monsters]);
@@ -499,11 +509,53 @@ export default function Maze({ onEvent, focusTeam }: { onEvent?: (msg: string, c
           say(lines.join('\n'));
           chronicleRef.current = new Map(standings.map(s => [s.team, s.power]));
         }
+
+        // 👥 Demografia del tuo team e combattimento dei compagni
+        setCompanions(cs => {
+          let next = cs.map(c => ({ ...c }));
+          // I compagni attaccano mostri adiacenti e possono essere feriti
+          for (const c of next) {
+            const enemy = ms.find(m => Math.abs(m.pos.x - c.pos.x) + Math.abs(m.pos.y - c.pos.y) === 1);
+            if (enemy) {
+              const dmg = 2 + Math.floor(Math.random() * 5);
+              enemy.hp -= dmg;
+              c.hp -= Math.max(0, Math.floor(Math.random() * 3));
+              if (enemy.hp <= 0) say(`🛡️ Un compagno della [[${PLAYER_TEAM}]] uccide ${enemy.icon} ${enemy.name}!`);
+            }
+          }
+          const fallen = next.filter(c => c.hp <= 0);
+          if (fallen.length) say(`💀 ${fallen.length} compagno/i della [[${PLAYER_TEAM}]] è caduto in battaglia.`);
+          next = next.filter(c => c.hp > 0);
+          // Crescita demografica: ogni 5 turni, se il team è sano e hai oro, un nuovo compagno si unisce
+          if (turn % 5 === 0) {
+            const cap = 2 + charLevelRef.current;
+            if (next.length >= 1 && next.length < cap && goldRef.current >= 20) {
+              setGold(g => g - 20);
+              const icons = ['🛡️', '🏹', '🗡️', '🔮', '⛏️'];
+              next.push({ pos: playerRef.current, hp: 12 + charLevelRef.current * 2, icon: icons[next.length % icons.length] });
+              say(`👥 Un nuovo compagno si unisce alla [[${PLAYER_TEAM}]] (costo 20 oro): ora siete ${next.length + 1} in tutto.`);
+            } else if (next.length === 0 && goldRef.current >= 30) {
+              setGold(g => g - 30);
+              next.push({ pos: playerRef.current, hp: 14, icon: '🛡️' });
+              say(`👥 Un avventuriero solitario si unisce alla [[${PLAYER_TEAM}]] (costo 30 oro).`);
+            }
+          }
+          return next;
+        });
       }
     }, 5000);
     return () => clearInterval(id);
     // Niente `player` nelle dipendenze: muoversi non deve azzerare il timer del mondo.
   }, [isFloor, randomFloor, exit]);
+
+  const followPlayer = useCallback((next: Pos) => {
+    trailRef.current = [player, ...trailRef.current].slice(0, 24);
+    setCompanions(cs => cs.map((c, i) => {
+      const target = trailRef.current[Math.min(i * 2 + 1, trailRef.current.length - 1)] ?? player;
+      return { ...c, pos: target };
+    }));
+    setPlayer(next);
+  }, [player]);
 
   const move = useCallback((dx: number, dy: number) => {
     const next = { x: player.x + dx, y: player.y + dy };
@@ -531,7 +583,7 @@ export default function Maze({ onEvent, focusTeam }: { onEvent?: (msg: string, c
         });
         const rest = monsters.filter(m => m !== monster);
         say(`${monster.icon} ${monster.name} (liv. ${monster.mlevel}) ucciso! +${gainedXp} XP, +${loot} oro, subiti ${counter} danni.`);
-        setPlayer(next);
+        followPlayer(next);
         monsterTurn(next, rest);
       } else {
         const updated = monsters.map(m => m === monster ? { ...m, hp: m.hp - dmg } : m);
@@ -558,7 +610,7 @@ export default function Maze({ onEvent, focusTeam }: { onEvent?: (msg: string, c
     } else {
       say('Ti muovi nel labirinto…');
     }
-    setPlayer(next);
+    followPlayer(next);
     monsterTurn(next, monsters);
   }, [player, monsters, objects, exit, isFloor, defending, monsterTurn]);
 
@@ -622,7 +674,7 @@ export default function Maze({ onEvent, focusTeam }: { onEvent?: (msg: string, c
       <style>{`@keyframes telengard-blink { 0%,100% { opacity: 1; transform: scale(1.15); } 50% { opacity: 0.15; transform: scale(0.9); } } .telengard-player { animation: telengard-blink 0.8s steps(1) infinite; display:inline-block; }`}</style>
       <div style={{ display: 'flex', justifyContent: 'space-between', flexWrap: 'wrap', gap: 8, marginBottom: 8 }}>
         <strong>🗺️ Labirinto — Livello {level} <span style={{color:'#9ca3af',fontSize:11}}>(finestra scorrevole v4)</span></strong>
-        <span>❤️ HP {hp} · ⭐ Liv. {charLevel} ({xp} XP) · 💰 Oro {gold} · 🧪 {potions}{defending ? ' · 🛡️' : ''}</span>
+        <span>❤️ HP {hp} · ⭐ Liv. {charLevel} ({xp} XP) · 💰 Oro {gold} · 🧪 {potions} · 👥 Team {companions.length + 1}{defending ? ' · 🛡️' : ''}</span>
         <button onClick={() => { setSeed(s => s + 1); setHp(20); say('Nuovo labirinto generato.'); }} style={{ ...btn, fontSize: 13, padding: '6px 10px' }}>🎲 Nuovo labirinto</button>
       </div>
 
