@@ -13,9 +13,9 @@ export default function Page() {
 
   // IO for runtime / interpreter
   const io = {
-    print: (line: string) => setLog(l => [...l, line]),
+    print: (line: string) => setLog(l => [...l.slice(-199), line]),
     input: async (prompt?: string) => {
-      setLog(l => [...l, prompt ?? 'INPUT: (type and press Enter)']);
+      setLog(l => [...l.slice(-199), prompt ?? 'INPUT: (type and press Enter)']);
       return await new Promise<string>(resolve => {
         if (!interpRef.current) {
           resolve('');
@@ -24,7 +24,7 @@ export default function Page() {
         interpRef.current.setInputResolver(resolve);
       });
     },
-    debug: (m?: string) => setLog(l => [...l, `[debug] ${m ?? ''}`]),
+    debug: (m?: string) => setLog(l => [...l.slice(-199), `[debug] ${m ?? ''}`]),
   };
 
   const startBasic = () => {

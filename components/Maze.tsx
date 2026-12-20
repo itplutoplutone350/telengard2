@@ -317,7 +317,9 @@ export default function Maze({ onEvent }: { onEvent?: (msg: string, channel?: 'i
     setPlayer({ x: 1, y: 1 });
   }, [seed, exit, randomFloor, level]);
 
-  const say = (msg: string, channel: 'info' | 'event' = 'event') => { setMessage(msg); onEvent?.(msg, channel); };
+  // Sopra la mappa va solo la prima riga: un elenco team intero lì
+  // schiaccerebbe la pagina; il testo completo va nella sua finestra.
+  const say = (msg: string, channel: 'info' | 'event' = 'event') => { setMessage(msg.split('\n')[0]); onEvent?.(msg, channel); };
 
   // A ogni turno: i mostri si muovono a caso; con probabilità ~35% ne appare uno nuovo (max 6), nascosto finché non lo scopri.
   const monsterTurn = useCallback((playerPos: Pos, current: Monster[]) => {
@@ -529,8 +531,12 @@ export default function Maze({ onEvent }: { onEvent?: (msg: string, channel?: 'i
     const rows = Array.from(byTeam.entries())
       .map(([team, members]) => ({ team, race: members[0].name, icon: members[0].icon, count: members.length }))
       .sort((a, b) => b.count - a.count || a.race.localeCompare(b.race));
-    say(`📋 Team nel labirinto (${rows.length} team, ${monsters.length} mostri):`, 'info');
-    for (const r of rows) say(`${r.icon} ${r.team} — razza ${r.race}, ${r.count} individui`, 'info');
+    // Un unico blocco: l'elenco arriva intero nella finestra informazioni,
+    // senza 30+ messaggi separati che fanno saltare lo scroll riga per riga.
+    say([
+      `📋 Team nel labirinto (${rows.length} team, ${monsters.length} mostri):`,
+      ...rows.map(r => `${r.icon} ${r.team} — razza ${r.race}, ${r.count} individui`),
+    ].join('\n'), 'info');
   }, [monsters]);
 
   const defend = () => { setDefending(true); say('🛡️ In difesa: il prossimo contrattacco farà meno danni.'); monsterTurn(player, monsters); };

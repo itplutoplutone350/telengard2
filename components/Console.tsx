@@ -13,11 +13,37 @@ type Props = {
 export default function Console({ log, interpreterRef, title, showInput = true, rows = 12 }: Props) {
   const inputRef = useRef<HTMLInputElement | null>(null);
   const logRef = useRef<HTMLDivElement | null>(null);
+  // Segui il fondo solo se l'utente è già in fondo: se sta rileggendo
+  // eventi vecchi (o l'elenco team), i nuovi arrivi non devono strapparlo via.
+  const stickToBottomRef = useRef(true);
+  const [hasNewBelow, setHasNewBelow] = React.useState(false);
 
   useEffect(() => {
     const el = logRef.current;
-    if (el) el.scrollTop = el.scrollHeight;
+    if (!el) return;
+    if (stickToBottomRef.current) {
+      el.scrollTop = el.scrollHeight;
+      setHasNewBelow(false);
+    } else {
+      setHasNewBelow(true);
+    }
   }, [log.length]);
+
+  const onScroll = () => {
+    const el = logRef.current;
+    if (!el) return;
+    const nearBottom = el.scrollHeight - el.scrollTop - el.clientHeight < 40;
+    stickToBottomRef.current = nearBottom;
+    if (nearBottom) setHasNewBelow(false);
+  };
+
+  const jumpToBottom = () => {
+    const el = logRef.current;
+    if (!el) return;
+    stickToBottomRef.current = true;
+    el.scrollTop = el.scrollHeight;
+    setHasNewBelow(false);
+  };
 
   const onSubmit = (e: React.FormEvent) => {
     e.preventDefault();
@@ -34,7 +60,7 @@ export default function Console({ log, interpreterRef, title, showInput = true, 
     <div style={{ background: '#050505', padding: 12, borderRadius: 6, display: 'flex', flexDirection: 'column', flex: 1, minWidth: 260 }}>
       {title && <div style={{ fontSize: 13, fontWeight: 700, color: '#fde68a', marginBottom: 6 }}>{title}</div>}
       {/* Finestra a righe fisse: 12 righe visibili, oltre appare la barra di scroll */}
-      <div ref={logRef} style={{ height: `calc(${rows} * 1.45em)`, overflowY: 'auto', overflowX: 'hidden', whiteSpace: 'pre-wrap', fontSize: 13, lineHeight: 1.45, paddingRight: 6 }}>
+      <div ref={logRef} onScroll={onScroll} style={{ height: `calc(${rows} * 1.45em)`, overflowY: 'auto', overflowX: 'hidden', whiteSpace: 'pre-wrap', fontSize: 13, lineHeight: 1.45, paddingRight: 6 }}>
         {log.map((l, i) => {
           const isMonsterAction = /\bAPPEARS!|\bHITS YOU FOR\b|\bIS SLAIN!/.test(l);
           return (
@@ -42,6 +68,12 @@ export default function Console({ log, interpreterRef, title, showInput = true, 
           );
         })}
       </div>
+
+      {hasNewBelow && (
+        <button onClick={jumpToBottom} style={{ alignSelf: 'flex-end', marginTop: 6, padding: '4px 10px', borderRadius: 999, border: '1px solid #444', background: '#1f2937', color: '#fde68a', cursor: 'pointer', fontSize: 12 }}>
+          ⬇ Nuovi messaggi
+        </button>
+      )}
 
       {showInput && <form onSubmit={onSubmit} style={{ display: 'flex', gap: 8, marginTop: 8 }}>
         <input ref={inputRef} placeholder="Type input here and press Enter" style={{ flex: 1, padding: 8, borderRadius: 6, border: '1px solid #333', background:'#0b0b0b', color:'#d9f99d' }} />
