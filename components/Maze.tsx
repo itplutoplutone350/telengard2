@@ -129,6 +129,16 @@ function generateMaze(): { grid: boolean[][]; doors: Set<string> } {
 
 const TEAM_PREFIX = ['Artigli', 'Zanne', 'Ombre', 'Corone', 'Lame', 'Fiamme', 'Ossa', 'Venti', 'Rocce', 'Nebbie', 'Tuoni', 'Spine'];
 const TEAM_SUFFIX = ['del Buio', 'di Sangue', 'del Nord', 'della Cripta', 'di Ferro', 'del Vuoto', 'della Luna', 'del Profondo', 'di Cenere', 'del Silenzio'];
+// Due colori per team: uno per i muri della zona, uno per la strada.
+function teamColors(team: string): { wall: string; wallDark: string; road: string } {
+  let h = 0;
+  for (let i = 0; i < team.length; i++) h = (h * 31 + team.charCodeAt(i)) % 360;
+  return {
+    wall: `hsl(${h}, 55%, 32%)`,
+    wallDark: `hsl(${h}, 55%, 22%)`,
+    road: `hsl(${(h + 40) % 360}, 45%, 20%)`,
+  };
+}
 function teamName(): string {
   return `${TEAM_PREFIX[Math.floor(Math.random() * TEAM_PREFIX.length)]} ${TEAM_SUFFIX[Math.floor(Math.random() * TEAM_SUFFIX.length)]}`;
 }
@@ -178,14 +188,28 @@ export default function Maze({ onEvent }: { onEvent?: (msg: string) => void }) {
     if (!ctx) return;
     ctx.fillStyle = '#030712';
     ctx.fillRect(0, 0, VIEW_W * CELL, VIEW_H * CELL);
+    // Zona di un team: origine (casa) + controllo degli esploratori.
+    // Ogni soggetto controlla intorno a sé; la casa controlla più lontano.
+    const claim = (x: number, y: number): string | null => {
+      let best: string | null = null; let bestScore = Infinity;
+      for (const m of monsters) {
+        const dHome = Math.abs(x - m.home.x) + Math.abs(y - m.home.y);
+        const dSelf = Math.abs(x - m.pos.x) + Math.abs(y - m.pos.y);
+        const score = Math.min(dHome - 6, dSelf - 3);
+        if (score < 0 && score < bestScore) { bestScore = score; best = m.team; }
+      }
+      return best;
+    };
     for (let vy = 0; vy < VIEW_H; vy++) {
       for (let vx = 0; vx < VIEW_W; vx++) {
         const x = camX + vx, y = camY + vy;
         const px = vx * CELL, py = vy * CELL;
+        const owner = claim(x, y);
+        const colors = owner ? teamColors(owner) : null;
         if (grid[y][x]) {
-          ctx.fillStyle = '#991b1b';
+          ctx.fillStyle = colors ? colors.wall : '#991b1b';
           ctx.fillRect(px, py, CELL, CELL);
-          ctx.fillStyle = '#7f1d1d';
+          ctx.fillStyle = colors ? colors.wallDark : '#7f1d1d';
           ctx.fillRect(px, py + CELL / 2, CELL, CELL / 2);
           ctx.strokeStyle = 'rgba(0,0,0,0.45)';
           ctx.strokeRect(px + 0.5, py + 0.5, CELL - 1, CELL - 1);
@@ -196,7 +220,7 @@ export default function Maze({ onEvent }: { onEvent?: (msg: string) => void }) {
           ctx.moveTo(px + (CELL * 3) / 4, py + CELL / 2); ctx.lineTo(px + (CELL * 3) / 4, py + CELL);
           ctx.stroke();
         } else {
-          ctx.fillStyle = doors.has(`${x},${y}`) ? '#451a03' : '#111827';
+          ctx.fillStyle = doors.has(`${x},${y}`) ? '#451a03' : colors ? colors.road : '#111827';
           ctx.fillRect(px, py, CELL, CELL);
         }
       }
@@ -315,16 +339,37 @@ export default function Maze({ onEvent }: { onEvent?: (msg: string) => void }) {
 
   // Turno del mondo ogni 5 secondi: i gruppi presidiano la loro zona,
   // esplorano i dintorni e combattono mostri di razza diversa.
+  const worldTurnRef = useRef(0);
   useEffect(() => {
     const id = setInterval(() => {
+      worldTurnRef.current += 1;
+      const turn = worldTurnRef.current;
       setMonsters(current => {
         let ms = current.map(m => ({ ...m }));
+        // Stato dei team: chi sta per essere sconfitto fugge in altre zone
+        const teams = new Map<string, Monster[]>();
+        for (const m of ms) teams.set(m.team, [...(teams.get(m.team) ?? []), m]);
+        const fleeing = new Set<string>();
+        for (const [team, members] of Array.from(teams.entries())) {
+          const alive = members.filter(m => m.hp > 0);
+          const enemiesNear = ms.filter(o => o.team !== team && o.hp > 0 &&
+            alive.some(m => Math.abs(o.pos.x - m.pos.x) + Math.abs(o.pos.y - m.pos.y) <= 4));
+          const weak = alive.length <= 2 || alive.reduce((s, m) => s + m.hp, 0) / Math.max(1, alive.length) < 5;
+          if (weak && enemiesNear.length > alive.length) {
+            fleeing.add(team);
+            // Nuova zona lontana dai nemici: la casa si sposta
+            const refuge = { x: Math.max(1, Math.min(GW - 2, alive[0].home.x + (Math.random() < 0.5 ? -30 : 30))),
+                             y: Math.max(1, Math.min(GH - 2, alive[0].home.y + (Math.random() < 0.5 ? -20 : 20))) };
+            for (const m of alive) m.home = refuge;
+            say(`🏃 Il team ${team} rischia la sconfitta e fugge verso una nuova zona!`);
+          }
+        }
         for (const m of ms) {
           if (m.hp <= 0) continue;
           // Nemico di razza diversa adiacente? Combatti.
           const enemy = ms.find(o => o !== m && o.hp > 0 && o.group !== m.group &&
             Math.abs(o.pos.x - m.pos.x) + Math.abs(o.pos.y - m.pos.y) === 1);
-          if (enemy) {
+          if (enemy && !fleeing.has(m.team)) {
             const dmg = Math.max(1, Math.floor(Math.random() * (2 + m.rank)));
             enemy.hp -= dmg;
             const significant = enemy.hp <= 0 || m.rank >= 12 || enemy.rank >= 12 || dmg >= 8;
@@ -342,7 +387,7 @@ export default function Maze({ onEvent }: { onEvent?: (msg: string) => void }) {
             .map(d => ({ ...d, score: Math.abs(m.pos.x + d.dx - m.home.x) + Math.abs(m.pos.y + d.dy - m.home.y) }));
           if (!dirs.length) continue;
           let choice;
-          if (distHome > 8) {
+          if (distHome > 8 || fleeing.has(m.team)) {
             dirs.sort((a, b) => a.score - b.score);
             choice = dirs[0];
           } else if (Math.random() < 0.75) {
@@ -356,7 +401,25 @@ export default function Maze({ onEvent }: { onEvent?: (msg: string) => void }) {
           if (ms.some(o => o !== m && o.hp > 0 && o.pos.x === pos.x && o.pos.y === pos.y)) continue;
           m.pos = pos;
         }
-        return ms.filter(m => m.hp > 0);
+        ms = ms.filter(m => m.hp > 0);
+        if (turn % 5 === 0) {
+          const byTeam = new Map<string, Monster[]>();
+          for (const m of ms) byTeam.set(m.team, [...(byTeam.get(m.team) ?? []), m]);
+          for (const [team, members] of Array.from(byTeam.entries())) {
+            const guardians = members.filter(m => Math.abs(m.pos.x - m.home.x) + Math.abs(m.pos.y - m.home.y) <= 6);
+            if (guardians.length >= 2 && members.length < 9 && !fleeing.has(team)) {
+              const parent = guardians[0];
+              const spots = [{dx:0,dy:-1},{dx:1,dy:0},{dx:0,dy:1},{dx:-1,dy:0}]
+                .map(d => ({ x: parent.home.x + d.dx, y: parent.home.y + d.dy }))
+                .filter(s => isFloor(s.x, s.y) && !ms.some(o => o.pos.x === s.x && o.pos.y === s.y));
+              if (spots.length) {
+                ms.push({ ...parent, pos: spots[0], hp: Math.max(2, Math.round(parent.hp * 0.7)) });
+                say(`🐣 Il team ${team} si riproduce: un nuovo ${parent.name} presidia la zona.`);
+              }
+            }
+          }
+        }
+        return ms;
       });
     }, 5000);
     return () => clearInterval(id);
