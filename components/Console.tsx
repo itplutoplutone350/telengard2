@@ -32,7 +32,7 @@ export default function Console({ log, interpreterRef }: Props) {
         {log.map((l, i) => {
           const isMonsterAction = /\bAPPEARS!|\bHITS YOU FOR\b|\bIS SLAIN!/.test(l);
           return (
-            <div key={i} style={{ marginBottom: 2, color: isMonsterAction ? '#fb923c' : undefined }}>{l}</div>
+            <div key={i} style={{ marginBottom: 2, color: isMonsterAction ? '#ffffff' : undefined, fontWeight: isMonsterAction ? 700 : undefined }}>{l}</div>
           );
         })}
         <div ref={endRef} />
