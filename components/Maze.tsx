@@ -185,8 +185,9 @@ export default function Maze({ onEvent, focusTeam }: { onEvent?: (msg: string, c
   const [objects, setObjects] = useState<{ pos: Pos; icon: string; value?: number }[]>([]);
   const objectsRef = useRef<{ pos: Pos; icon: string; value?: number }[]>([]);
   const wealthRef = useRef(new Map<string, number>()); // ricchezza conquistata per team
-  const keysRef = useRef(new Set<string>()); // team che hanno una chiave: aprono qualunque porta
-  const [playerHasKey, setPlayerHasKey] = useState(false);
+  const keysRef = useRef(new Map<string, number>()); // chiavi possedute per team: una si consuma a ogni porta aperta
+  const openedDoorsRef = useRef(new Set<string>()); // porte già aperte: restano aperte
+  const [playerKeys, setPlayerKeys] = useState(0);
   const exit = useMemo<Pos>(() => ({ x: GW - 2, y: GH - 2 }), []);
   const viewRef = useRef<HTMLDivElement | null>(null);
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
@@ -349,8 +350,9 @@ export default function Maze({ onEvent, focusTeam }: { onEvent?: (msg: string, c
     objectsRef.current = os;
     setObjects(os);
     wealthRef.current = new Map();
-    keysRef.current = new Set();
-    setPlayerHasKey(false);
+    keysRef.current = new Map();
+    openedDoorsRef.current = new Set();
+    setPlayerKeys(0);
     // Gruppi di mostri per tipo, ognuno con la sua zona da presidiare
     const groups: Monster[] = [];
     // Un gruppo per ogni razza Telengard + gruppi extra (anche stessa razza) finché c'è spazio
@@ -483,7 +485,7 @@ export default function Maze({ onEvent, focusTeam }: { onEvent?: (msg: string, c
           // Movimento: se fuori zona rientra, altrimenti pattuglia/esplora intorno a casa
           const distHome = Math.abs(m.pos.x - m.home.x) + Math.abs(m.pos.y - m.home.y);
           const dirs = [{ dx: 0, dy: -1 }, { dx: 1, dy: 0 }, { dx: 0, dy: 1 }, { dx: -1, dy: 0 }]
-            .filter(d => isFloor(m.pos.x + d.dx, m.pos.y + d.dy) && (keysRef.current.has(m.team) || !doors.has(`${m.pos.x + d.dx},${m.pos.y + d.dy}`)))
+            .filter(d => isFloor(m.pos.x + d.dx, m.pos.y + d.dy) && ((keysRef.current.get(m.team) ?? 0) > 0 || openedDoorsRef.current.has(`${m.pos.x + d.dx},${m.pos.y + d.dy}`) || !doors.has(`${m.pos.x + d.dx},${m.pos.y + d.dy}`)))
             .map(d => ({ ...d, score: Math.abs(m.pos.x + d.dx - m.home.x) + Math.abs(m.pos.y + d.dy - m.home.y) }));
           if (!dirs.length) continue;
           let choice;
@@ -499,6 +501,11 @@ export default function Maze({ onEvent, focusTeam }: { onEvent?: (msg: string, c
           const pos = { x: m.pos.x + choice.dx, y: m.pos.y + choice.dy };
           if (pos.x === playerRef.current.x && pos.y === playerRef.current.y) continue;
           if (ms.some(o => o !== m && o.hp > 0 && o.pos.x === pos.x && o.pos.y === pos.y)) continue;
+          if (doors.has(`${pos.x},${pos.y}`) && !openedDoorsRef.current.has(`${pos.x},${pos.y}`)) {
+            keysRef.current.set(m.team, Math.max(0, (keysRef.current.get(m.team) ?? 1) - 1));
+            openedDoorsRef.current.add(`${pos.x},${pos.y}`);
+            events.push(`🚪 [[${m.team}]] apre una porta con una chiave, che si consuma (ne restano ${keysRef.current.get(m.team)}).`);
+          }
           m.pos = pos;
         }
         // Conquista di ricchezza: chi passa su oro/gemme lo porta al suo team
@@ -506,12 +513,11 @@ export default function Maze({ onEvent, focusTeam }: { onEvent?: (msg: string, c
           const remaining: typeof objectsRef.current = [];
           for (const o of objectsRef.current) {
             const keyCollector = o.icon === '🗝️' ? ms.find(m => m.hp > 0 && m.pos.x === o.pos.x && m.pos.y === o.pos.y) : undefined;
-            if (keyCollector && !keysRef.current.has(keyCollector.team)) {
-              keysRef.current.add(keyCollector.team);
-              events.push(`🗝️ [[${keyCollector.team}]] ha preso una chiave: ora ogni suo individuo può aprire qualunque porta.`);
+            if (keyCollector) {
+              keysRef.current.set(keyCollector.team, (keysRef.current.get(keyCollector.team) ?? 0) + 1);
+              events.push(`🗝️ [[${keyCollector.team}]] ha preso una chiave (ora ne ha ${keysRef.current.get(keyCollector.team)}): ogni suo individuo può aprire una porta, poi la chiave si consuma.`);
               continue;
             }
-            if (keyCollector) continue;
             const collector = o.value ? ms.find(m => m.hp > 0 && m.pos.x === o.pos.x && m.pos.y === o.pos.y) : undefined;
             if (collector && o.value) {
               wealthRef.current.set(collector.team, (wealthRef.current.get(collector.team) ?? 0) + o.value);
@@ -525,6 +531,11 @@ export default function Maze({ onEvent, focusTeam }: { onEvent?: (msg: string, c
         }
         ms = ms.filter(m => m.hp > 0);
         if (turn % 5 === 0) {
+          // Nuove chiavi riappaiono nel labirinto, come i tesori
+          for (let i = 0; i < 8; i++) {
+            objectsRef.current.push({ pos: randomFloor([playerRef.current, exit]), icon: '🗝️' });
+          }
+          setObjects([...objectsRef.current]);
           const byTeam = new Map<string, Monster[]>();
           for (const m of ms) byTeam.set(m.team, [...(byTeam.get(m.team) ?? []), m]);
           for (const [team, members] of Array.from(byTeam.entries())) {
@@ -635,7 +646,7 @@ export default function Maze({ onEvent, focusTeam }: { onEvent?: (msg: string, c
               const home = { x: 1, y: 1 };
               const distHome = Math.abs(c.pos.x - home.x) + Math.abs(c.pos.y - home.y);
               const dirs = [{dx:0,dy:-1},{dx:1,dy:0},{dx:0,dy:1},{dx:-1,dy:0}]
-                .filter(d => isFloor(c.pos.x + d.dx, c.pos.y + d.dy) && (keysRef.current.has(PLAYER_TEAM) || !doors.has(`${c.pos.x + d.dx},${c.pos.y + d.dy}`)))
+                .filter(d => isFloor(c.pos.x + d.dx, c.pos.y + d.dy) && ((keysRef.current.get(PLAYER_TEAM) ?? 0) > 0 || openedDoorsRef.current.has(`${c.pos.x + d.dx},${c.pos.y + d.dy}`) || !doors.has(`${c.pos.x + d.dx},${c.pos.y + d.dy}`)))
                 .map(d => ({ ...d, score: Math.abs(c.pos.x + d.dx - home.x) + Math.abs(c.pos.y + d.dy - home.y) }));
               if (!dirs.length || Math.random() < 0.25) return;
               let choice;
@@ -643,10 +654,10 @@ export default function Maze({ onEvent, focusTeam }: { onEvent?: (msg: string, c
               else { const patrol = dirs.filter(d => d.score <= 10); choice = patrol.length ? patrol[Math.floor(Math.random()*patrol.length)] : dirs[0]; }
               c.pos = { x: c.pos.x + choice.dx, y: c.pos.y + choice.dy };
               const key = objectsRef.current.find(o => o.icon === '🗝️' && o.pos.x === c.pos.x && o.pos.y === c.pos.y);
-              if (key && !keysRef.current.has(PLAYER_TEAM)) {
-                keysRef.current.add(PLAYER_TEAM); setPlayerHasKey(true);
+              if (key) {
+                keysRef.current.set(PLAYER_TEAM, (keysRef.current.get(PLAYER_TEAM) ?? 0) + 1); setPlayerKeys(keysRef.current.get(PLAYER_TEAM) ?? 0);
                 objectsRef.current = objectsRef.current.filter(o => o !== key); setObjects(objectsRef.current);
-                say('🗝️ Un compagno ha preso una chiave! Ora ogni individuo della Compagnia può aprire qualunque porta.', 'info');
+                say(`🗝️ Un compagno ha preso una chiave (ora ne avete ${keysRef.current.get(PLAYER_TEAM)}): ogni individuo della Compagnia può aprire una porta, poi la chiave si consuma.`, 'info');
               }
               const treasure = objectsRef.current.find(o => o.value && o.pos.x === c.pos.x && o.pos.y === c.pos.y);
               if (treasure?.value) {
@@ -708,9 +719,15 @@ export default function Maze({ onEvent, focusTeam }: { onEvent?: (msg: string, c
   const move = useCallback((dx: number, dy: number) => {
     const next = { x: player.x + dx, y: player.y + dy };
     if (!isFloor(next.x, next.y)) { say('🧱 Un muro blocca il passaggio.'); return; }
-    if (doors.has(`${next.x},${next.y}`) && !keysRef.current.has(PLAYER_TEAM)) {
-      say('🚪 Porta chiusa! Serve una chiave 🗝️: se un individuo della Compagnia la prende, tutti potrete aprire qualunque porta.', 'info');
-      return;
+    if (doors.has(`${next.x},${next.y}`) && !openedDoorsRef.current.has(`${next.x},${next.y}`)) {
+      if ((keysRef.current.get(PLAYER_TEAM) ?? 0) <= 0) {
+        say('🚪 Porta chiusa! Serve una chiave 🗝️: se un individuo della Compagnia la prende, chiunque potrà aprire una porta.', 'info');
+        return;
+      }
+      keysRef.current.set(PLAYER_TEAM, (keysRef.current.get(PLAYER_TEAM) ?? 1) - 1);
+      setPlayerKeys(keysRef.current.get(PLAYER_TEAM) ?? 0);
+      openedDoorsRef.current.add(`${next.x},${next.y}`);
+      say(`🗝️ Apri la porta: la chiave si consuma (ne restano ${keysRef.current.get(PLAYER_TEAM)}).`, 'info');
     }
 
     const monster = monsters.find(m => m.pos.x === next.x && m.pos.y === next.y);
@@ -754,7 +771,7 @@ export default function Maze({ onEvent, focusTeam }: { onEvent?: (msg: string, c
       }
       setObjects(objectsRef.current);
       if (object.icon === '💰' || object.icon === '💎') { const g = object.value ?? 30; setGold(v => v + g); goldRef.current += g; say(`${object.icon} Tesoro conquistato: +${g} oro! La ricchezza fa crescere la Compagnia.`, 'info'); }
-      else if (object.icon === '🗝️') { keysRef.current.add(PLAYER_TEAM); setPlayerHasKey(true); say('🗝️ Chiave presa! Ora ogni individuo della Compagnia può aprire qualunque porta.', 'info'); }
+      else if (object.icon === '🗝️') { keysRef.current.set(PLAYER_TEAM, (keysRef.current.get(PLAYER_TEAM) ?? 0) + 1); setPlayerKeys(keysRef.current.get(PLAYER_TEAM) ?? 0); say(`🗝️ Chiave presa (ora ne avete ${keysRef.current.get(PLAYER_TEAM)})! Ogni individuo della Compagnia può aprire una porta, poi la chiave si consuma.`, 'info'); }
       else if (object.icon === '🧪') { setPotions(p => p + 1); say('🧪 Pozione raccolta! Usala con Pozione (E).'); }
       else say(`${object.icon} Oggetto raccolto!`);
     } else if (next.x === exit.x && next.y === exit.y) {
@@ -833,7 +850,7 @@ export default function Maze({ onEvent, focusTeam }: { onEvent?: (msg: string, c
       <style>{`@keyframes telengard-blink { 0%,100% { opacity: 1; transform: scale(1.15); } 50% { opacity: 0.15; transform: scale(0.9); } } .telengard-player { animation: telengard-blink 0.8s steps(1) infinite; display:inline-block; }`}</style>
       <div style={{ display: 'flex', justifyContent: 'space-between', flexWrap: 'wrap', gap: 8, marginBottom: 8 }}>
         <strong>🗺️ Labirinto — Livello {level} <span style={{color:'#9ca3af',fontSize:11}}>(finestra scorrevole v4)</span></strong>
-        <span>❤️ HP {hp} · ⭐ Liv. {charLevel} ({xp} XP) · 💰 Oro {gold} · 🧪 {potions} · 👥 Team {companions.length + 1}{playerHasKey ? ' · 🗝️' : ''}{defending ? ' · 🛡️' : ''}</span>
+        <span>❤️ HP {hp} · ⭐ Liv. {charLevel} ({xp} XP) · 💰 Oro {gold} · 🧪 {potions} · 👥 Team {companions.length + 1}{playerKeys > 0 ? ` · 🗝️×${playerKeys}` : ''}{defending ? ' · 🛡️' : ''}</span>
         <button onClick={() => { setSeed(s => s + 1); setHp(20); say('Nuovo labirinto generato.'); }} style={{ ...btn, fontSize: 13, padding: '6px 10px' }}>🎲 Nuovo labirinto</button>
       </div>
 
