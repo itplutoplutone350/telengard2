@@ -286,16 +286,6 @@ export default function Maze({ onEvent, focusTeam }: { onEvent?: (msg: string, c
         }
       }
     }
-    // Passaggi liberi adiacenti evidenziati in verde
-    for (const d of [{dx:0,dy:-1},{dx:1,dy:0},{dx:0,dy:1},{dx:-1,dy:0}]) {
-      const x = player.x + d.dx, y = player.y + d.dy;
-      if (x >= 0 && x < GW && y >= 0 && y < GH && !grid[y][x]) {
-        ctx.fillStyle = 'rgba(20,83,45,0.65)';
-        ctx.fillRect((x - camX) * CELL, (y - camY) * CELL, CELL, CELL);
-        ctx.strokeStyle = '#22c55e';
-        ctx.strokeRect((x - camX) * CELL + 1, (y - camY) * CELL + 1, CELL - 2, CELL - 2);
-      }
-    }
     ctx.font = '14px serif';
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
@@ -928,6 +918,7 @@ export default function Maze({ onEvent, focusTeam }: { onEvent?: (msg: string, c
       <style>{`@keyframes telengard-blink { 0%,100% { opacity: 1; transform: scale(1.15); } 50% { opacity: 0.15; transform: scale(0.9); } } .telengard-player { animation: telengard-blink 0.8s steps(1) infinite; display:inline-block; }`}</style>
       <div style={{ display: 'flex', justifyContent: 'space-between', flexWrap: 'wrap', gap: 8, marginBottom: 8 }}>
         <strong>🗺️ Labirinto — Livello {level} <span style={{color:'#9ca3af',fontSize:11}}>(finestra scorrevole v4)</span></strong>
+        <span>🌍 Popolazione {monsters.length + companions.length + 1} · Team {new Set(monsters.map(m => m.team)).size + 1} · Mostri {monsters.length}</span>
         <span>❤️ HP {hp} · ⭐ Liv. {charLevel} ({xp} XP) · 💰 Oro {gold} · 🧪 {potions} · 👥 Team {companions.length + 1}{playerKeys > 0 ? ` · 🗝️×${playerKeys}` : ''}{defending ? ' · 🛡️' : ''}</span>
         <button onClick={() => { setSeed(s => s + 1); setHp(20); say('Nuovo labirinto generato.'); }} style={{ ...btn, fontSize: 13, padding: '6px 10px' }}>🎲 Nuovo labirinto</button>
       </div>
@@ -983,7 +974,7 @@ export default function Maze({ onEvent, focusTeam }: { onEvent?: (msg: string, c
 
       <div style={{ marginTop: 10, minHeight: 22, color: '#fde68a' }}>{message}</div>
       <div style={{ fontSize: 12, color: '#9ca3af' }}>
-        Posizione ({player.x}, {player.y}) · Passaggi liberi evidenziati in verde:{' '}
+        Posizione ({player.x}, {player.y}) · Passaggi liberi:{' '}
         {[['Nord',0,-1],['Est',1,0],['Sud',0,1],['Ovest',-1,0]].filter(([,dx,dy]) => isFloor(player.x+(dx as number), player.y+(dy as number))).map(([n]) => n).join(', ') || 'nessuno'}
       </div>
 
@@ -993,8 +984,6 @@ export default function Maze({ onEvent, focusTeam }: { onEvent?: (msg: string, c
         <button style={{ ...btn, fontSize: 14 }} onClick={drinkPotion}>🧪 Pozione (E)</button>
         <button style={{ ...btn, fontSize: 14 }} onClick={flee}>🏃 Fuggi (R)</button>
         <button style={{ ...btn, fontSize: 14 }} onClick={listTeams}>📋 Elenco team (L)</button>
-        <button style={{ ...btn, fontSize: 14 }} onClick={() => setZoom(z => Math.min(2.5, z * 1.25))}>🔍+ Zoom</button>
-        <button style={{ ...btn, fontSize: 14 }} onClick={() => setZoom(z => Math.max(0.5, z * 0.8))}>🔍− Zoom</button>
       </div>
       <div style={{ textAlign: 'center', fontSize: 12, color: '#9ca3af', marginTop: 6 }}>
         STR {stats.str} INT {stats.int} WIS {stats.wis} CON {stats.con} DEX {stats.dex} CHA {stats.cha} · Movimento frecce/WASD · ⚔️ F · 🛡️ Q · 🧪 E · 🏃 R
