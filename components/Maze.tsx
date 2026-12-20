@@ -822,9 +822,12 @@ export default function Maze({ onEvent, focusTeam }: { onEvent?: (msg: string, c
             next.forEach((c, i) => {
               if (c.hp <= 0) return;
               const follower = i < followers;
-              // Chi ti segue esplora intorno a te (raggio 5), gli altri
-              // presidiano la zona di origine (1,1), come i team mostri.
-              const home = follower ? playerRef.current : { x: 1, y: 1 };
+              // La zona della Compagnia è intorno al capo, non all'origine
+              // (1,1): chi ti segue esplora entro 5 caselle, gli altri
+              // presidiano entro 14. Prima i non-seguaci restavano a (1,1),
+              // così lontano dalla partenza i guardiani entro 14 caselle
+              // da te erano meno di 2 e la Compagnia non si riproduceva mai.
+              const home = playerRef.current;
               const distHome = Math.abs(c.pos.x - home.x) + Math.abs(c.pos.y - home.y);
               const rivals = ms.filter(m => m.hp > 0 &&
                 Math.abs(m.pos.x - c.pos.x) + Math.abs(m.pos.y - c.pos.y) <= 7);
@@ -838,7 +841,12 @@ export default function Maze({ onEvent, focusTeam }: { onEvent?: (msg: string, c
                 .filter(d => {
                   const nx = c.pos.x + d.dx, ny = c.pos.y + d.dy;
                   return passableFor(PLAYER_TEAM, nx, ny)
-                    && (!follower || Math.abs(nx - playerRef.current.x) + Math.abs(ny - playerRef.current.y) <= 5)
+                    && (follower
+                      ? Math.abs(nx - playerRef.current.x) + Math.abs(ny - playerRef.current.y) <= 5
+                      // Presidio entro 14 dal capo; se è rimasto più lontano
+                      // (es. sei sceso in fretta), può almeno avvicinarsi.
+                      : Math.abs(nx - playerRef.current.x) + Math.abs(ny - playerRef.current.y) <= 14
+                        || Math.abs(nx - playerRef.current.x) + Math.abs(ny - playerRef.current.y) < distHome)
                     && !(nx === playerRef.current.x && ny === playerRef.current.y)
                     && !ms.some(m => m.hp > 0 && m.pos.x === nx && m.pos.y === ny)
                     && !next.some(o => o !== c && o.hp > 0 && o.pos.x === nx && o.pos.y === ny);
@@ -910,8 +918,12 @@ export default function Maze({ onEvent, focusTeam }: { onEvent?: (msg: string, c
                 const cand = { x: playerRef.current.x + d.dx * (1 + Math.floor(n / ring.length)), y: playerRef.current.y + d.dy * (1 + Math.floor(n / ring.length)) };
                 next.push({ pos: isFloor(cand.x, cand.y) ? cand : playerRef.current, hp: 12 + charLevelRef.current * 2, icon: '🧙' });
               }
-              if (newborns > 1) { goldRef.current -= (newborns - 1) * 80; setGold(g => Math.max(0, g - (newborns - 1) * 80)); }
-              say(`🐣 La Compagnia si riproduce: ${newborns} nuovo/i compagno/i, ora siete ${next.length + 1} in tutto.`, 'info', true);
+              // Sopra il freno ogni nascita si paga 80, come i team mostri:
+              // prima con 80-159 oro nasceva 1 compagno gratis ogni 5 turni
+              // senza scalare nulla. Sotto il freno la prima è gratuita.
+              const paidBirths = overcrowded ? newborns : Math.max(0, newborns - 1);
+              if (paidBirths > 0) { goldRef.current -= paidBirths * 80; setGold(g => Math.max(0, g - paidBirths * 80)); }
+              if (newborns > 0) say(`🐣 La Compagnia si riproduce: ${newborns} nuovo/i compagno/i, ora siete ${next.length + 1} in tutto.`, 'info', true);
             } else if (next.length === 0) {
               next.push({ pos: playerRef.current, hp: 14, icon: '🧙' });
               say(`👥 Un avventuriero solitario si unisce alla [[${PLAYER_TEAM}]].`, 'info', true);
