@@ -375,6 +375,27 @@ export default function Maze({ onEvent, focusTeam }: { onEvent?: (msg: string, c
     }
   }, [isFloor]);
 
+  // Caselle raggiungibili dal personaggio SENZA aprire porte: le chiavi
+  // devono stare qui, altrimenti finiscono chiuse dentro le stanze.
+  const reachableWithoutDoors = useCallback((): Pos[] => {
+    const seen = new Set<string>(['1,1']);
+    const queue: Pos[] = [{ x: 1, y: 1 }];
+    const out: Pos[] = [];
+    while (queue.length) {
+      const cur = queue.pop()!;
+      out.push(cur);
+      for (const d of [{dx:0,dy:-1},{dx:1,dy:0},{dx:0,dy:1},{dx:-1,dy:0}]) {
+        const nx = cur.x + d.dx, ny = cur.y + d.dy;
+        const key = `${nx},${ny}`;
+        if (!seen.has(key) && isFloor(nx, ny) && !doors.has(key)) {
+          seen.add(key);
+          queue.push({ x: nx, y: ny });
+        }
+      }
+    }
+    return out;
+  }, [isFloor, doors]);
+
   // Nuovo livello: oggetti sparsi, NESSUN mostro garantito.
   useEffect(() => {
     const taken: Pos[] = [{ x: 1, y: 1 }, exit];
@@ -388,9 +409,15 @@ export default function Maze({ onEvent, focusTeam }: { onEvent?: (msg: string, c
       const pos = randomFloor(taken); taken.push(pos);
       os.push({ pos, icon: '💎', value: 50 + Math.floor(Math.random() * 100) });
     }
-    for (let i = 0; i < 140; i++) {
-      const pos = randomFloor(taken); taken.push(pos);
-      os.push({ pos, icon: '🗝️' });
+    {
+      // Chiavi solo in zone raggiungibili senza porte, sparse e visibili
+      const reachable = reachableWithoutDoors().filter(pos => !taken.some(e => e.x === pos.x && e.y === pos.y));
+      for (let i = 0; i < 140 && reachable.length; i++) {
+        const idx = Math.floor(Math.random() * reachable.length);
+        const pos = reachable.splice(idx, 1)[0];
+        taken.push(pos);
+        os.push({ pos, icon: '🗝️' });
+      }
     }
     objectsRef.current = os;
     setObjects(os);
@@ -625,12 +652,11 @@ export default function Maze({ onEvent, focusTeam }: { onEvent?: (msg: string, c
           // Ricambio come i tesori, senza crescita infinita: si rifornisce
           // fino a ~90 chiavi in mappa, mai sopra porte o altri oggetti.
           const keysInMap = objectsRef.current.filter(o => o.icon === '🗝️').length;
-          for (let i = 0; i < Math.min(8, Math.max(0, 90 - keysInMap)); i++) {
-            let pos = randomFloor([playerRef.current, exit, ...objectsRef.current.map(o => o.pos)]);
-            for (let tries = 0; tries < 20 && doors.has(`${pos.x},${pos.y}`); tries++) {
-              pos = randomFloor([playerRef.current, exit, ...objectsRef.current.map(o => o.pos)]);
-            }
-            if (!doors.has(`${pos.x},${pos.y}`)) objectsRef.current.push({ pos, icon: '🗝️' });
+          const reachable = reachableWithoutDoors()
+            .filter(pos => !objectsRef.current.some(o => o.pos.x === pos.x && o.pos.y === pos.y));
+          for (let i = 0; i < Math.min(8, Math.max(0, 90 - keysInMap)) && reachable.length; i++) {
+            const idx = Math.floor(Math.random() * reachable.length);
+            objectsRef.current.push({ pos: reachable.splice(idx, 1)[0], icon: '🗝️' });
           }
           setObjects([...objectsRef.current]);
           const byTeam = new Map<string, Monster[]>();
