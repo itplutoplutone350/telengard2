@@ -171,8 +171,10 @@ export default function Maze({ onEvent }: { onEvent?: (msg: string) => void }) {
   // Finestra scorrevole: si disegna SOLO la porzione visibile (41x27 caselle),
   // mai l'intera mappa 161x113 su un'unica tela: niente sezioni nere scrollando.
   const CELL = 18;
-  const VIEW_W = 41;
-  const VIEW_H = 27;
+  const [zoom, setZoom] = useState(1); // 0.5 = lontano, 2.5 = vicino
+  const VIEW_W = Math.max(15, Math.min(81, Math.round(41 / zoom)));
+  const VIEW_H = Math.max(11, Math.min(53, Math.round(27 / zoom)));
+  const pinchRef = useRef<{ dist: number; zoom: number } | null>(null);
   const clampCam = (v: number, max: number) => Math.max(0, Math.min(max, v));
   const camX = clampCam(player.x - Math.floor(VIEW_W / 2) + pan.x, GW - VIEW_W);
   const camY = clampCam(player.y - Math.floor(VIEW_H / 2) + pan.y, GH - VIEW_H);
@@ -247,7 +249,7 @@ export default function Maze({ onEvent }: { onEvent?: (msg: string) => void }) {
     for (const o of objects) drawIcon(o.icon, o.pos.x, o.pos.y);
     for (const m of monsters) drawIcon(m.icon, m.pos.x, m.pos.y);
     if (blink) drawIcon('🧙', player.x, player.y);
-  }, [grid, doors, monsters, player, objects, exit, camX, camY, blink]);
+  }, [grid, doors, monsters, player, objects, exit, camX, camY, blink, VIEW_W, VIEW_H]);
 
   const onCanvasClick = (e: React.MouseEvent<HTMLCanvasElement>) => {
     if (dragRef.current?.moved) return;
@@ -488,6 +490,16 @@ export default function Maze({ onEvent }: { onEvent?: (msg: string) => void }) {
     move(adjacent.pos.x - player.x, adjacent.pos.y - player.y);
   }, [monsters, player, move]);
 
+  const listTeams = useCallback(() => {
+    const byTeam = new Map<string, Monster[]>();
+    for (const m of monsters) byTeam.set(m.team, [...(byTeam.get(m.team) ?? []), m]);
+    const rows = Array.from(byTeam.entries())
+      .map(([team, members]) => ({ team, race: members[0].name, icon: members[0].icon, count: members.length }))
+      .sort((a, b) => b.count - a.count || a.race.localeCompare(b.race));
+    say(`📋 Team nel labirinto (${rows.length} team, ${monsters.length} mostri):`);
+    for (const r of rows) say(`${r.icon} ${r.team} — razza ${r.race}, ${r.count} individui`);
+  }, [monsters]);
+
   const defend = () => { setDefending(true); say('🛡️ In difesa: il prossimo contrattacco farà meno danni.'); monsterTurn(player, monsters); };
   const drinkPotion = () => {
     if (potions <= 0) { say('🧪 Nessuna pozione rimasta.'); return; }
@@ -515,6 +527,7 @@ export default function Maze({ onEvent }: { onEvent?: (msg: string) => void }) {
       else if (k === 'q') defend();
       else if (k === 'e') drinkPotion();
       else if (k === 'r') flee();
+      else if (k === 'l') listTeams();
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
@@ -542,6 +555,24 @@ export default function Maze({ onEvent }: { onEvent?: (msg: string) => void }) {
       <div style={{ border: '2px solid #374151', background: '#030712', lineHeight: 0 }}>
         <canvas ref={canvasRef} width={VIEW_W * CELL} height={VIEW_H * CELL}
           onClick={onCanvasClick}
+          onTouchStart={e => {
+            if (e.touches.length === 2) {
+              const dx = e.touches[0].clientX - e.touches[1].clientX;
+              const dy = e.touches[0].clientY - e.touches[1].clientY;
+              pinchRef.current = { dist: Math.hypot(dx, dy), zoom };
+            }
+          }}
+          onTouchMove={e => {
+            if (e.touches.length === 2 && pinchRef.current) {
+              e.preventDefault();
+              const dx = e.touches[0].clientX - e.touches[1].clientX;
+              const dy = e.touches[0].clientY - e.touches[1].clientY;
+              const ratio = Math.hypot(dx, dy) / pinchRef.current.dist;
+              setZoom(Math.max(0.5, Math.min(2.5, pinchRef.current.zoom * ratio)));
+            }
+          }}
+          onTouchEnd={() => { pinchRef.current = null; }}
+          onWheel={e => { if (e.ctrlKey) { e.preventDefault(); setZoom(z => Math.max(0.5, Math.min(2.5, z * (e.deltaY < 0 ? 1.1 : 0.9)))); } }}
           onPointerDown={e => { dragRef.current = { sx: e.clientX, sy: e.clientY, pan, moved: false }; }}
           onPointerMove={e => {
             const d = dragRef.current;
@@ -554,7 +585,7 @@ export default function Maze({ onEvent }: { onEvent?: (msg: string) => void }) {
           style={{ width: '100%', height: 'auto', display: 'block', cursor: 'grab', touchAction: 'none' }} />
       </div>
       <div style={{ fontSize: 12, color: '#9ca3af', marginTop: 4 }}>
-        La finestra segue il personaggio; trascina sulla mappa per guardarti intorno, muoviti per ricentrare. Tocca un mostro per razza, livello e team.
+        La finestra segue il personaggio; trascina per guardarti intorno, pizzica con due dita per zoomare, tocca un mostro per razza, livello e team.
       </div>
 
       <div style={{ marginTop: 10, minHeight: 22, color: '#fde68a' }}>{message}</div>
@@ -568,6 +599,9 @@ export default function Maze({ onEvent }: { onEvent?: (msg: string) => void }) {
         <button style={{ ...btn, fontSize: 14 }} onClick={defend}>🛡️ Difendi (Q)</button>
         <button style={{ ...btn, fontSize: 14 }} onClick={drinkPotion}>🧪 Pozione (E)</button>
         <button style={{ ...btn, fontSize: 14 }} onClick={flee}>🏃 Fuggi (R)</button>
+        <button style={{ ...btn, fontSize: 14 }} onClick={listTeams}>📋 Elenco team (L)</button>
+        <button style={{ ...btn, fontSize: 14 }} onClick={() => setZoom(z => Math.min(2.5, z * 1.25))}>🔍+ Zoom</button>
+        <button style={{ ...btn, fontSize: 14 }} onClick={() => setZoom(z => Math.max(0.5, z * 0.8))}>🔍− Zoom</button>
       </div>
       <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 56px)', gap: 6, justifyContent: 'center', marginTop: 8 }}>
         <span />
