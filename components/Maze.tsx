@@ -366,7 +366,7 @@ export default function Maze({ onEvent, focusTeam }: { onEvent?: (msg: string, c
 
   // Sopra la mappa va solo la prima riga: un elenco team intero lì
   // schiaccerebbe la pagina; il testo completo va nella sua finestra.
-  const say = (msg: string, channel: 'info' | 'event' = 'event') => { setMessage(msg.split('\n')[0]); onEvent?.(msg, channel); };
+  const say = (msg: string, channel: 'info' | 'event' = 'event', quiet = false) => { if (!quiet) setMessage(msg.split('\n')[0]); onEvent?.(msg, channel); };
 
   // A ogni turno: i mostri si muovono a caso; con probabilità ~35% ne appare uno nuovo (max 6), nascosto finché non lo scopri.
   const monsterTurn = useCallback((playerPos: Pos, current: Monster[]) => {
@@ -491,8 +491,6 @@ export default function Maze({ onEvent, focusTeam }: { onEvent?: (msg: string, c
             const collector = o.value ? ms.find(m => m.hp > 0 && m.pos.x === o.pos.x && m.pos.y === o.pos.y) : undefined;
             if (collector && o.value) {
               wealthRef.current.set(collector.team, (wealthRef.current.get(collector.team) ?? 0) + o.value);
-              // Nuova vena d'oro altrove: i tesori non si esauriscono
-              remaining.push({ pos: randomFloor([playerRef.current, exit]), icon: o.icon, value: o.value });
               if (o.value >= 50) events.push(`💎 [[${collector.team}]] conquista una gemma da ${o.value} oro! Ricchezza del team: ${wealthRef.current.get(collector.team)}.`);
               // Nuova vena altrove: senza ricambio i 115 tesori finiscono e la corsa alla ricchezza si spegne.
               const pos = randomFloor([playerRef.current, exit, ...remaining.map(r => r.pos)]);
@@ -594,7 +592,7 @@ export default function Maze({ onEvent, focusTeam }: { onEvent?: (msg: string, c
               const dmg = 2 + Math.floor(Math.random() * 5);
               enemy.hp -= dmg;
               c.hp -= Math.max(0, Math.floor(Math.random() * 3));
-              if (enemy.hp <= 0) { partyKilled = true; say(`🛡️ Un compagno della [[${PLAYER_TEAM}]] uccide ${enemy.icon} ${enemy.name}!`, 'info'); }
+              if (enemy.hp <= 0) { partyKilled = true; say(`🛡️ Un compagno della [[${PLAYER_TEAM}]] uccide ${enemy.icon} ${enemy.name}!`, 'info', true); }
             }
           }
           if (partyKilled) {
@@ -628,32 +626,31 @@ export default function Maze({ onEvent, focusTeam }: { onEvent?: (msg: string, c
                 setObjects(objectsRef.current);
                 goldRef.current += treasure.value;
                 setGold(g => g + treasure.value!);
-                if (treasure.value >= 50) say(`💎 Un compagno della [[${PLAYER_TEAM}]] conquista una gemma da ${treasure.value} oro!`, 'info');
+                if (treasure.value >= 50) say(`💎 Un compagno della [[${PLAYER_TEAM}]] conquista una gemma da ${treasure.value} oro!`, 'info', true);
               }
             });
           }
           const fallen = next.filter(c => c.hp <= 0);
-          if (fallen.length) say(`💀 ${fallen.length} compagno/i della [[${PLAYER_TEAM}]] è caduto in battaglia.`, 'info');
+          if (fallen.length) say(`💀 ${fallen.length} compagno/i della [[${PLAYER_TEAM}]] è caduto in battaglia.`, 'info', true);
           next = next.filter(c => c.hp > 0);
           // Riproduzione come gli altri team: ogni 5 turni, se almeno 2 compagni
           // presidiano la zona intorno a te, nasce un nuovo individuo (max 9 in tutto).
           if (turn % 5 === 0) {
             const guardians = next.filter(c => Math.abs(c.pos.x - playerRef.current.x) + Math.abs(c.pos.y - playerRef.current.y) <= 6);
             if (guardians.length >= 2) {
-              const icons = ['🛡️', '🏹', '🗡️', '🔮', '⛏️'];
               const newborns = 1 + Math.floor(goldRef.current / 80);
               for (let n = 0; n < newborns; n++) {
-                // Sparsi intorno a te con la loro icona, non tutti impilati sulla tua casella da maghi.
+                // Sparsi intorno a te, tutti 🧙 come te, non impilati sulla tua casella.
                 const ring = [{dx:0,dy:1},{dx:1,dy:0},{dx:0,dy:-1},{dx:-1,dy:0},{dx:1,dy:1},{dx:-1,dy:1},{dx:1,dy:-1},{dx:-1,dy:-1}];
                 const d = ring[n % ring.length];
                 const cand = { x: playerRef.current.x + d.dx * (1 + Math.floor(n / ring.length)), y: playerRef.current.y + d.dy * (1 + Math.floor(n / ring.length)) };
-                next.push({ pos: isFloor(cand.x, cand.y) ? cand : playerRef.current, hp: 12 + charLevelRef.current * 2, icon: icons[(next.length + n) % icons.length] });
+                next.push({ pos: isFloor(cand.x, cand.y) ? cand : playerRef.current, hp: 12 + charLevelRef.current * 2, icon: '🧙' });
               }
               if (newborns > 1) { goldRef.current -= (newborns - 1) * 80; setGold(g => Math.max(0, g - (newborns - 1) * 80)); }
-              say(`🐣 La [[${PLAYER_TEAM}]] si riproduce: ${newborns} nuovo/i compagno/i, ora siete ${next.length + 1} in tutto.`, 'info');
+              say(`🐣 La [[${PLAYER_TEAM}]] si riproduce: ${newborns} nuovo/i compagno/i, ora siete ${next.length + 1} in tutto.`, 'info', true);
             } else if (next.length === 0) {
               next.push({ pos: playerRef.current, hp: 14, icon: '🧙' });
-              say(`👥 Un avventuriero solitario si unisce alla [[${PLAYER_TEAM}]].`, 'info');
+              say(`👥 Un avventuriero solitario si unisce alla [[${PLAYER_TEAM}]].`, 'info', true);
             }
           }
           updateCompanions(next);
@@ -703,7 +700,7 @@ export default function Maze({ onEvent, focusTeam }: { onEvent?: (msg: string, c
           return total;
         });
         const rest = monsters.filter(m => m !== monster);
-        say(`${monster.icon} ${monster.name} (liv. ${monster.mlevel}) ucciso! +${gainedXp} XP, +${loot} oro, subiti ${counter} danni.`);
+        say(`${monster.icon} ${monster.name} (liv. ${monster.mlevel}) ucciso! +${gainedXp} XP, +${loot} oro, subiti ${counter} danni.`, 'info');
         followPlayer(next);
         monsterTurn(next, rest);
       } else {
@@ -722,7 +719,7 @@ export default function Maze({ onEvent, focusTeam }: { onEvent?: (msg: string, c
         objectsRef.current = [...objectsRef.current, { pos, icon: object.icon, value: object.icon === '💎' ? 50 + Math.floor(Math.random() * 100) : 10 + Math.floor(Math.random() * 40) }];
       }
       setObjects(objectsRef.current);
-      if (object.icon === '💰' || object.icon === '💎') { const g = object.value ?? 30; setGold(v => v + g); goldRef.current += g; say(`${object.icon} Tesoro conquistato: +${g} oro! La ricchezza fa crescere la Compagnia.`); }
+      if (object.icon === '💰' || object.icon === '💎') { const g = object.value ?? 30; setGold(v => v + g); goldRef.current += g; say(`${object.icon} Tesoro conquistato: +${g} oro! La ricchezza fa crescere la Compagnia.`, 'info'); }
       else if (object.icon === '🧪') { setPotions(p => p + 1); say('🧪 Pozione raccolta! Usala con Pozione (E).'); }
       else say(`${object.icon} Oggetto raccolto!`);
     } else if (next.x === exit.x && next.y === exit.y) {
