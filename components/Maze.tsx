@@ -56,7 +56,7 @@ function generateMaze(): { grid: boolean[][]; doors: Set<string> } {
   }
   // Sale/stanze: rettangoli scavati nel labirinto
   const roomCenters: Pos[] = [];
-  for (let r = 0; r < 45; r++) {
+  for (let r = 0; r < 85; r++) { // più stanze
     const rw = 5 + Math.floor(Math.random() * 6); // larghezza in caselle (dispari)
     const rh = 5 + Math.floor(Math.random() * 5);
     const rx = 1 + Math.floor(Math.random() * (GW - rw - 2));
@@ -119,10 +119,8 @@ function generateMaze(): { grid: boolean[][]; doors: Set<string> } {
         candidates.push({ x: wx, y: wy });
       }
     }
-    if (candidates.length) {
-      const door = candidates[Math.floor(Math.random() * candidates.length)];
-      doors.add(`${door.x},${door.y}`);
-    }
+    // Più porte per stanza: tutte le candidate, almeno una garantita se esiste
+    for (const door of candidates) doors.add(`${door.x},${door.y}`);
   }
   return { grid, doors };
 }
@@ -237,8 +235,10 @@ export default function Maze({ onEvent, focusTeam }: { onEvent?: (msg: string, c
     };
     const homesSeen = new Set<string>();
     for (const m of monsters) {
-      if (!homesSeen.has(m.team)) { homesSeen.add(m.team); stamp(m.home.x, m.home.y, 5, m.team); }
-      stamp(m.pos.x, m.pos.y, 2, m.team);
+      // Solo chi può colorare la finestra visibile: con team senza tetto,
+      // timbrare migliaia di mostri lontani a ogni lampeggio appesantisce tutto.
+      if (!homesSeen.has(m.team)) { homesSeen.add(m.team); if (m.home.x >= camX - 5 && m.home.x < camX + VIEW_W + 5 && m.home.y >= camY - 5 && m.home.y < camY + VIEW_H + 5) stamp(m.home.x, m.home.y, 5, m.team); }
+      if (m.pos.x >= camX - 2 && m.pos.x < camX + VIEW_W + 2 && m.pos.y >= camY - 2 && m.pos.y < camY + VIEW_H + 2) stamp(m.pos.x, m.pos.y, 2, m.team);
     }
     // Zona del tuo team: stessa logica a due colori, origine intorno a te
     stamp(player.x, player.y, 5, PLAYER_TEAM);
@@ -323,11 +323,11 @@ export default function Maze({ onEvent, focusTeam }: { onEvent?: (msg: string, c
     const taken: Pos[] = [{ x: 1, y: 1 }, exit];
     const os: { pos: Pos; icon: string; value?: number }[] = OBJECTS.map(icon => { const pos = randomFloor(taken); taken.push(pos); return { pos, icon }; });
     // Oro e tesori sparsi nel labirinto: mucchi d'oro e gemme da conquistare
-    for (let i = 0; i < 90; i++) {
+    for (let i = 0; i < 220; i++) {
       const pos = randomFloor(taken); taken.push(pos);
       os.push({ pos, icon: '💰', value: 10 + Math.floor(Math.random() * 40) });
     }
-    for (let i = 0; i < 25; i++) {
+    for (let i = 0; i < 70; i++) {
       const pos = randomFloor(taken); taken.push(pos);
       os.push({ pos, icon: '💎', value: 50 + Math.floor(Math.random() * 100) });
     }
@@ -491,7 +491,12 @@ export default function Maze({ onEvent, focusTeam }: { onEvent?: (msg: string, c
             const collector = o.value ? ms.find(m => m.hp > 0 && m.pos.x === o.pos.x && m.pos.y === o.pos.y) : undefined;
             if (collector && o.value) {
               wealthRef.current.set(collector.team, (wealthRef.current.get(collector.team) ?? 0) + o.value);
+              // Nuova vena d'oro altrove: i tesori non si esauriscono
+              remaining.push({ pos: randomFloor([playerRef.current, exit]), icon: o.icon, value: o.value });
               if (o.value >= 50) events.push(`💎 [[${collector.team}]] conquista una gemma da ${o.value} oro! Ricchezza del team: ${wealthRef.current.get(collector.team)}.`);
+              // Nuova vena altrove: senza ricambio i 115 tesori finiscono e la corsa alla ricchezza si spegne.
+              const pos = randomFloor([playerRef.current, exit, ...remaining.map(r => r.pos)]);
+              remaining.push({ pos, icon: o.icon, value: o.icon === '💎' ? 50 + Math.floor(Math.random() * 100) : 10 + Math.floor(Math.random() * 40) });
             } else remaining.push(o);
           }
           if (remaining.length !== objectsRef.current.length) { objectsRef.current = remaining; setObjects(remaining); }
@@ -508,12 +513,22 @@ export default function Maze({ onEvent, focusTeam }: { onEvent?: (msg: string, c
               const newborns = 1 + Math.floor(wealth / 80);
               const parent = guardians[0];
               let born = 0;
+              const occupied = new Set(ms.map(o => `${o.pos.x},${o.pos.y}`));
               for (let n = 0; n < newborns; n++) {
-                const spots = [{dx:0,dy:-1},{dx:1,dy:0},{dx:0,dy:1},{dx:-1,dy:0},{dx:1,dy:1},{dx:-1,dy:-1},{dx:1,dy:-1},{dx:-1,dy:1}]
-                  .map(d => ({ x: parent.home.x + d.dx, y: parent.home.y + d.dy }))
-                  .filter(s => isFloor(s.x, s.y) && !ms.some(o => o.pos.x === s.x && o.pos.y === s.y));
-                if (!spots.length) break;
-                ms.push({ ...parent, pos: spots[0], hp: Math.max(2, Math.round(parent.hp * 0.7)) });
+                // Anelli sempre più larghi intorno alla base: con ricchezza alta
+                // le 8 caselle adiacenti troncavano le nascite in silenzio.
+                let spot: Pos | undefined;
+                for (let r = 1; r <= 6 && !spot; r++) {
+                  for (let dy = -r; dy <= r && !spot; dy++) for (let dx = -r; dx <= r; dx++) {
+                    if (Math.max(Math.abs(dx), Math.abs(dy)) !== r) continue;
+                    const cand = { x: parent.home.x + dx, y: parent.home.y + dy };
+                    if (isFloor(cand.x, cand.y) && !occupied.has(`${cand.x},${cand.y}`)) { spot = cand; break; }
+                  }
+                }
+                if (!spot) break;
+                occupied.add(`${spot.x},${spot.y}`);
+                // HP dalla formula del tipo, non dal genitore: altrimenti ogni generazione si indebolisce del 30%.
+                ms.push({ ...parent, pos: spot, hp: Math.max(2, Math.round(parent.mlevel * (1 + parent.rank * 0.55) + Math.random() * 6)) });
                 born++;
               }
               if (born) {
@@ -525,7 +540,7 @@ export default function Maze({ onEvent, focusTeam }: { onEvent?: (msg: string, c
         }
         monstersRef.current = ms;
         setMonsters(ms);
-        if (births.length) events.push(`🐣 Riproduzione: ${births.length} team generano un nuovo membro (${births.slice(0, 4).join('; ')}${births.length > 4 ? '; …' : ''}).`);
+        if (births.length) events.push(`🐣 Riproduzione: ${births.length} team generano nuovi membri (${births.slice(0, 4).join('; ')}${births.length > 4 ? '; …' : ''}).`);
         for (const e of events.slice(0, 5)) say(e);
         if (events.length > 5) say(`…e altri ${events.length - 5} eventi nel labirinto.`);
 
@@ -607,7 +622,9 @@ export default function Maze({ onEvent, focusTeam }: { onEvent?: (msg: string, c
               c.pos = { x: c.pos.x + choice.dx, y: c.pos.y + choice.dy };
               const treasure = objectsRef.current.find(o => o.value && o.pos.x === c.pos.x && o.pos.y === c.pos.y);
               if (treasure?.value) {
-                objectsRef.current = objectsRef.current.filter(o => o !== treasure);
+                const pos = randomFloor([playerRef.current, exit, ...objectsRef.current.map(o => o.pos)]);
+                objectsRef.current = [...objectsRef.current.filter(o => o !== treasure),
+                  { pos, icon: treasure.icon, value: treasure.icon === '💎' ? 50 + Math.floor(Math.random() * 100) : 10 + Math.floor(Math.random() * 40) }];
                 setObjects(objectsRef.current);
                 goldRef.current += treasure.value;
                 setGold(g => g + treasure.value!);
@@ -626,7 +643,11 @@ export default function Maze({ onEvent, focusTeam }: { onEvent?: (msg: string, c
               const icons = ['🛡️', '🏹', '🗡️', '🔮', '⛏️'];
               const newborns = 1 + Math.floor(goldRef.current / 80);
               for (let n = 0; n < newborns; n++) {
-                next.push({ pos: playerRef.current, hp: 12 + charLevelRef.current * 2, icon: '🧙' });
+                // Sparsi intorno a te con la loro icona, non tutti impilati sulla tua casella da maghi.
+                const ring = [{dx:0,dy:1},{dx:1,dy:0},{dx:0,dy:-1},{dx:-1,dy:0},{dx:1,dy:1},{dx:-1,dy:1},{dx:1,dy:-1},{dx:-1,dy:-1}];
+                const d = ring[n % ring.length];
+                const cand = { x: playerRef.current.x + d.dx * (1 + Math.floor(n / ring.length)), y: playerRef.current.y + d.dy * (1 + Math.floor(n / ring.length)) };
+                next.push({ pos: isFloor(cand.x, cand.y) ? cand : playerRef.current, hp: 12 + charLevelRef.current * 2, icon: icons[(next.length + n) % icons.length] });
               }
               if (newborns > 1) { goldRef.current -= (newborns - 1) * 80; setGold(g => Math.max(0, g - (newborns - 1) * 80)); }
               say(`🐣 La [[${PLAYER_TEAM}]] si riproduce: ${newborns} nuovo/i compagno/i, ora siete ${next.length + 1} in tutto.`);
@@ -695,7 +716,12 @@ export default function Maze({ onEvent, focusTeam }: { onEvent?: (msg: string, c
 
     const object = objects.find(o => o.pos.x === next.x && o.pos.y === next.y);
     if (object) {
-      objectsRef.current = objectsRef.current.filter(o => o !== object); setObjects(objectsRef.current);
+      objectsRef.current = objectsRef.current.filter(o => o !== object);
+      if (object.value) { // nuova vena altrove, come per i team mostri
+        const pos = randomFloor([next, exit, ...objectsRef.current.map(o => o.pos)]);
+        objectsRef.current = [...objectsRef.current, { pos, icon: object.icon, value: object.icon === '💎' ? 50 + Math.floor(Math.random() * 100) : 10 + Math.floor(Math.random() * 40) }];
+      }
+      setObjects(objectsRef.current);
       if (object.icon === '💰' || object.icon === '💎') { const g = object.value ?? 30; setGold(v => v + g); goldRef.current += g; say(`${object.icon} Tesoro conquistato: +${g} oro! La ricchezza fa crescere la Compagnia.`); }
       else if (object.icon === '🧪') { setPotions(p => p + 1); say('🧪 Pozione raccolta! Usala con Pozione (E).'); }
       else say(`${object.icon} Oggetto raccolto!`);
@@ -712,7 +738,7 @@ export default function Maze({ onEvent, focusTeam }: { onEvent?: (msg: string, c
     }
     followPlayer(next);
     monsterTurn(next, monsters);
-  }, [player, monsters, objects, exit, isFloor, defending, monsterTurn]);
+  }, [player, monsters, objects, exit, isFloor, defending, monsterTurn, randomFloor]);
 
   const attack = useCallback(() => {
     const adjacent = monsters.find(m => Math.abs(m.pos.x - player.x) + Math.abs(m.pos.y - player.y) === 1);
