@@ -9,9 +9,10 @@ type Props = {
   showInput?: boolean;
   rows?: number;
   onTeamClick?: (team: string) => void;
+  background?: string;
 };
 
-export default function Console({ log, interpreterRef, title, showInput = true, rows = 12, onTeamClick }: Props) {
+export default function Console({ log, interpreterRef, title, showInput = true, rows = 12, onTeamClick, background = '#050505' }: Props) {
   const inputRef = useRef<HTMLInputElement | null>(null);
   const logRef = useRef<HTMLDivElement | null>(null);
   // Segui il fondo solo se l'utente è già in fondo: se sta rileggendo
@@ -58,7 +59,7 @@ export default function Console({ log, interpreterRef, title, showInput = true, 
   };
 
   return (
-    <div style={{ background: '#050505', padding: 12, borderRadius: 6, display: 'flex', flexDirection: 'column', flex: 1, minWidth: 260 }}>
+    <div style={{ background, padding: 12, borderRadius: 6, display: 'flex', flexDirection: 'column', flex: 1, minWidth: 260 }}>
       {title && <div style={{ fontSize: 13, fontWeight: 700, color: '#fde68a', marginBottom: 6 }}>{title}</div>}
       {/* Finestra a righe fisse: 12 righe visibili, oltre appare la barra di scroll */}
       <div ref={logRef} onScroll={onScroll} style={{ height: `calc(${rows} * 1.45em)`, overflowY: 'auto', overflowX: 'hidden', whiteSpace: 'pre-wrap', fontSize: 13, lineHeight: 1.45, paddingRight: 6 }}>

@@ -61,7 +61,7 @@ export default function Page() {
           ▶️ Avvia console BASIC
         </button>
         <div style={{ display: 'flex', gap: 12, flexWrap: 'wrap' }}>
-          <Console title="ℹ️ Informazioni richieste" log={infoLog} showInput={false} rows={10} onTeamClick={(team) => setFocusTeam({ team, nonce: Date.now() })} />
+          <Console title="ℹ️ Informazioni richieste" background="#450a0a" log={infoLog} showInput={false} rows={10} onTeamClick={(team) => setFocusTeam({ team, nonce: Date.now() })} />
           <Console title="⚔️ Eventi di gioco" log={log} interpreterRef={interpRef} rows={10} onTeamClick={(team) => setFocusTeam({ team, nonce: Date.now() })} />
         </div>
       </div>
