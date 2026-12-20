@@ -594,7 +594,7 @@ export default function Maze({ onEvent, focusTeam }: { onEvent?: (msg: string, c
               const dmg = 2 + Math.floor(Math.random() * 5);
               enemy.hp -= dmg;
               c.hp -= Math.max(0, Math.floor(Math.random() * 3));
-              if (enemy.hp <= 0) { partyKilled = true; say(`🛡️ Un compagno della [[${PLAYER_TEAM}]] uccide ${enemy.icon} ${enemy.name}!`); }
+              if (enemy.hp <= 0) { partyKilled = true; say(`🛡️ Un compagno della [[${PLAYER_TEAM}]] uccide ${enemy.icon} ${enemy.name}!`, 'info'); }
             }
           }
           if (partyKilled) {
@@ -628,12 +628,12 @@ export default function Maze({ onEvent, focusTeam }: { onEvent?: (msg: string, c
                 setObjects(objectsRef.current);
                 goldRef.current += treasure.value;
                 setGold(g => g + treasure.value!);
-                if (treasure.value >= 50) say(`💎 Un compagno della [[${PLAYER_TEAM}]] conquista una gemma da ${treasure.value} oro!`);
+                if (treasure.value >= 50) say(`💎 Un compagno della [[${PLAYER_TEAM}]] conquista una gemma da ${treasure.value} oro!`, 'info');
               }
             });
           }
           const fallen = next.filter(c => c.hp <= 0);
-          if (fallen.length) say(`💀 ${fallen.length} compagno/i della [[${PLAYER_TEAM}]] è caduto in battaglia.`);
+          if (fallen.length) say(`💀 ${fallen.length} compagno/i della [[${PLAYER_TEAM}]] è caduto in battaglia.`, 'info');
           next = next.filter(c => c.hp > 0);
           // Riproduzione come gli altri team: ogni 5 turni, se almeno 2 compagni
           // presidiano la zona intorno a te, nasce un nuovo individuo (max 9 in tutto).
@@ -650,10 +650,10 @@ export default function Maze({ onEvent, focusTeam }: { onEvent?: (msg: string, c
                 next.push({ pos: isFloor(cand.x, cand.y) ? cand : playerRef.current, hp: 12 + charLevelRef.current * 2, icon: icons[(next.length + n) % icons.length] });
               }
               if (newborns > 1) { goldRef.current -= (newborns - 1) * 80; setGold(g => Math.max(0, g - (newborns - 1) * 80)); }
-              say(`🐣 La [[${PLAYER_TEAM}]] si riproduce: ${newborns} nuovo/i compagno/i, ora siete ${next.length + 1} in tutto.`);
+              say(`🐣 La [[${PLAYER_TEAM}]] si riproduce: ${newborns} nuovo/i compagno/i, ora siete ${next.length + 1} in tutto.`, 'info');
             } else if (next.length === 0) {
               next.push({ pos: playerRef.current, hp: 14, icon: '🧙' });
-              say(`👥 Un avventuriero solitario si unisce alla [[${PLAYER_TEAM}]].`);
+              say(`👥 Un avventuriero solitario si unisce alla [[${PLAYER_TEAM}]].`, 'info');
             }
           }
           updateCompanions(next);
