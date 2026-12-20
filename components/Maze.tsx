@@ -66,6 +66,16 @@ export default function Maze({ onEvent }: { onEvent?: (msg: string) => void }) {
   const [defending, setDefending] = useState(false);
   const exit = useMemo<Pos>(() => ({ x: W - 1, y: H - 1 }), []);
 
+  // Un passaggio è libero se ALMENO una delle due celle adiacenti non ha il muro:
+  // così grafica e movimento usano sempre la stessa regola.
+  const hasWall = useCallback((x: number, y: number, wall: number) => {
+    const dirs = [{dx:0,dy:-1,opp:2},{dx:1,dy:0,opp:3},{dx:0,dy:1,opp:0},{dx:-1,dy:0,opp:1}];
+    const d = dirs[wall];
+    const nx = x + d.dx, ny = y + d.dy;
+    if (nx < 0 || nx >= W || ny < 0 || ny >= H) return true;
+    return maze[y][x].walls[wall] && maze[ny][nx].walls[d.opp];
+  }, [maze]);
+
   const setup = useCallback(() => {
     const start = { x: 0, y: 0 };
     const taken: Pos[] = [start, exit];
@@ -90,7 +100,7 @@ export default function Maze({ onEvent }: { onEvent?: (msg: string) => void }) {
     setMonsters(ms => ms.map(m => {
       if (Math.random() < 0.45) return m;
       const dirs = [{dx:0,dy:-1,wall:0},{dx:1,dy:0,wall:1},{dx:0,dy:1,wall:2},{dx:-1,dy:0,wall:3}]
-        .filter(d => !maze[m.pos.y][m.pos.x].walls[d.wall]);
+        .filter(d => !hasWall(m.pos.x, m.pos.y, d.wall));
       if (!dirs.length) return m;
       const d = dirs[Math.floor(Math.random()*dirs.length)];
       const next = { x: m.pos.x + d.dx, y: m.pos.y + d.dy };
@@ -98,7 +108,7 @@ export default function Maze({ onEvent }: { onEvent?: (msg: string) => void }) {
       if (ms.some(o => o !== m && o.pos.x === next.x && o.pos.y === next.y)) return m;
       return { ...m, pos: next };
     }));
-  }, [maze]);
+  }, [maze, hasWall]);
 
   const attack = useCallback(() => {
     const adjacent = monsters.find(m => Math.abs(m.pos.x-player.x)+Math.abs(m.pos.y-player.y) === 1);
@@ -125,7 +135,7 @@ export default function Maze({ onEvent }: { onEvent?: (msg: string) => void }) {
     setPotions(p=>p-1); setHp(h=>h+10); say('🧪 Bevi una pozione: +10 HP.');
   };
   const flee = () => {
-    const dirs=[{dx:0,dy:-1,wall:0},{dx:1,dy:0,wall:1},{dx:0,dy:1,wall:2},{dx:-1,dy:0,wall:3}].filter(d=>!maze[player.y][player.x].walls[d.wall]);
+    const dirs=[{dx:0,dy:-1,wall:0},{dx:1,dy:0,wall:1},{dx:0,dy:1,wall:2},{dx:-1,dy:0,wall:3}].filter(d=>!hasWall(player.x,player.y,d.wall));
     if(!dirs.length){say('🏃 Nessuna via di fuga!');return;}
     const d=dirs[Math.floor(Math.random()*dirs.length)];
     say('🏃 Fuggi in una direzione a caso!');
@@ -134,7 +144,7 @@ export default function Maze({ onEvent }: { onEvent?: (msg: string) => void }) {
 
   const move = useCallback((dx: number, dy: number, wall: number) => {
     setPlayer(prev => {
-      if (maze[prev.y][prev.x].walls[wall]) { say('🧱 Un muro blocca il passaggio.'); return prev; }
+      if (hasWall(prev.x, prev.y, wall)) { say('🧱 Un muro blocca il passaggio.'); return prev; }
       const next = { x: prev.x + dx, y: prev.y + dy };
       if (next.x < 0 || next.x >= W || next.y < 0 || next.y >= H) return prev;
 
@@ -177,7 +187,7 @@ export default function Maze({ onEvent }: { onEvent?: (msg: string) => void }) {
       setTimeout(() => moveMonsters(next), 0);
       return next;
     });
-  }, [maze, monsters, objects, exit, moveMonsters]);
+  }, [maze, monsters, objects, exit, moveMonsters, hasWall]);
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
@@ -220,10 +230,10 @@ export default function Maze({ onEvent }: { onEvent?: (msg: string) => void }) {
               aspectRatio: '1', display: 'flex', alignItems: 'center', justifyContent: 'center',
               fontSize: 'clamp(12px, 2.4vw, 22px)',
               background: isPlayer ? '#713f12' : '#111827',
-              borderTop: cell.walls[0] ? '2px solid #6b7280' : '2px solid transparent',
-              borderRight: cell.walls[1] ? '2px solid #6b7280' : '2px solid transparent',
-              borderBottom: cell.walls[2] ? '2px solid #6b7280' : '2px solid transparent',
-              borderLeft: cell.walls[3] ? '2px solid #6b7280' : '2px solid transparent',
+              borderTop: hasWall(x, y, 0) ? '2px solid #6b7280' : '2px solid transparent',
+              borderRight: hasWall(x, y, 1) ? '2px solid #6b7280' : '2px solid transparent',
+              borderBottom: hasWall(x, y, 2) ? '2px solid #6b7280' : '2px solid transparent',
+              borderLeft: hasWall(x, y, 3) ? '2px solid #6b7280' : '2px solid transparent',
               boxSizing: 'border-box',
             }}>{isPlayer ? <span className="telengard-player">{icon}</span> : icon}</div>
           );
