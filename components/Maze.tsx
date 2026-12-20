@@ -303,7 +303,7 @@ export default function Maze({ onEvent, focusTeam }: { onEvent?: (msg: string, c
       if (x < camX || x >= camX + VIEW_W || y < camY || y >= camY + VIEW_H) return;
       ctx.fillText(icon, (x - camX) * CELL + CELL / 2, (y - camY) * CELL + CELL / 2 + 1);
     };
-    for (const key of Array.from(doors)) { const [x, y] = key.split(',').map(Number); drawIcon('🚪', x, y); }
+    for (const key of Array.from(doors)) { const [x, y] = key.split(',').map(Number); drawIcon(openedDoorsRef.current.has(key) ? '🔓' : '🚪', x, y); }
     drawIcon('🏁', exit.x, exit.y);
     for (const o of objects) drawIcon(o.icon, o.pos.x, o.pos.y);
     for (const m of monsters) drawIcon(m.icon, m.pos.x, m.pos.y);
@@ -392,7 +392,8 @@ export default function Maze({ onEvent, focusTeam }: { onEvent?: (msg: string, c
     let next = current.map(m => { if (m.special === 'regenerate') m = { ...m, hp: m.hp + 1 };
       if (Math.random() < 0.4) return m;
       const dirs = [{ dx: 0, dy: -1 }, { dx: 1, dy: 0 }, { dx: 0, dy: 1 }, { dx: -1, dy: 0 }]
-        .filter(d => isFloor(m.pos.x + d.dx, m.pos.y + d.dy));
+        // Porte chiuse bloccano anche qui: le apre solo il turno del mondo, consumando una chiave del team.
+        .filter(d => isFloor(m.pos.x + d.dx, m.pos.y + d.dy) && (!doors.has(`${m.pos.x + d.dx},${m.pos.y + d.dy}`) || openedDoorsRef.current.has(`${m.pos.x + d.dx},${m.pos.y + d.dy}`)));
       if (!dirs.length) return m;
       const d = dirs[Math.floor(Math.random() * dirs.length)];
       const pos = { x: m.pos.x + d.dx, y: m.pos.y + d.dy };
@@ -421,7 +422,7 @@ export default function Maze({ onEvent, focusTeam }: { onEvent?: (msg: string, c
     });
     setMonsters(next);
     return next;
-  }, [isFloor, randomFloor, exit, level]);
+  }, [isFloor, randomFloor, exit, level, doors]);
 
   // Turno del mondo ogni 5 secondi: i gruppi presidiano la loro zona,
   // esplorano i dintorni e combattono mostri di razza diversa.
@@ -532,8 +533,15 @@ export default function Maze({ onEvent, focusTeam }: { onEvent?: (msg: string, c
         ms = ms.filter(m => m.hp > 0);
         if (turn % 5 === 0) {
           // Nuove chiavi riappaiono nel labirinto, come i tesori
-          for (let i = 0; i < 8; i++) {
-            objectsRef.current.push({ pos: randomFloor([playerRef.current, exit]), icon: '🗝️' });
+          // Ricambio come i tesori, senza crescita infinita: si rifornisce
+          // fino a ~90 chiavi in mappa, mai sopra porte o altri oggetti.
+          const keysInMap = objectsRef.current.filter(o => o.icon === '🗝️').length;
+          for (let i = 0; i < Math.min(8, Math.max(0, 90 - keysInMap)); i++) {
+            let pos = randomFloor([playerRef.current, exit, ...objectsRef.current.map(o => o.pos)]);
+            for (let tries = 0; tries < 20 && doors.has(`${pos.x},${pos.y}`); tries++) {
+              pos = randomFloor([playerRef.current, exit, ...objectsRef.current.map(o => o.pos)]);
+            }
+            if (!doors.has(`${pos.x},${pos.y}`)) objectsRef.current.push({ pos, icon: '🗝️' });
           }
           setObjects([...objectsRef.current]);
           const byTeam = new Map<string, Monster[]>();
@@ -653,6 +661,12 @@ export default function Maze({ onEvent, focusTeam }: { onEvent?: (msg: string, c
               if (distHome > 10) { dirs.sort((a,b) => a.score - b.score); choice = dirs[0]; }
               else { const patrol = dirs.filter(d => d.score <= 10); choice = patrol.length ? patrol[Math.floor(Math.random()*patrol.length)] : dirs[0]; }
               c.pos = { x: c.pos.x + choice.dx, y: c.pos.y + choice.dy };
+              if (doors.has(`${c.pos.x},${c.pos.y}`) && !openedDoorsRef.current.has(`${c.pos.x},${c.pos.y}`)) {
+                keysRef.current.set(PLAYER_TEAM, Math.max(0, (keysRef.current.get(PLAYER_TEAM) ?? 1) - 1));
+                setPlayerKeys(keysRef.current.get(PLAYER_TEAM) ?? 0);
+                openedDoorsRef.current.add(`${c.pos.x},${c.pos.y}`);
+                say(`🚪 Un compagno apre una porta con una chiave, che si consuma (ne restano ${keysRef.current.get(PLAYER_TEAM)}).`, 'info', true);
+              }
               const key = objectsRef.current.find(o => o.icon === '🗝️' && o.pos.x === c.pos.x && o.pos.y === c.pos.y);
               if (key) {
                 keysRef.current.set(PLAYER_TEAM, (keysRef.current.get(PLAYER_TEAM) ?? 0) + 1); setPlayerKeys(keysRef.current.get(PLAYER_TEAM) ?? 0);
