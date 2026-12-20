@@ -27,7 +27,7 @@ export default function Page() {
     debug: (m?: string) => setLog(l => [...l, `[debug] ${m ?? ''}`]),
   };
 
-  useEffect(() => {
+  const startBasic = () => {
     (async () => {
       setLog([]);
       setRunning(true);
@@ -49,14 +49,16 @@ export default function Page() {
         setRunning(false);
       }
     })();
-  // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
+  };
 
   return (
     <div style={{ padding: 16, display: 'grid', gridTemplateColumns: '1fr 360px', gap: 16 }}>
       <div>
         <h1>Telengard — BASIC Interpreter (browser)</h1>
         <Maze onEvent={(msg) => setLog(l => [...l, msg])} />
+        <button onClick={startBasic} disabled={running} style={{ marginBottom: 8, padding: '8px 12px', borderRadius: 8, border: '1px solid #444', background: '#1f2937', color: '#fff', cursor: 'pointer' }}>
+          ▶️ Avvia console BASIC
+        </button>
         <Console log={log} interpreterRef={interpRef} />
       </div>
       <aside>
