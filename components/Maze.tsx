@@ -845,8 +845,13 @@ export default function Maze({ onEvent, focusTeam }: { onEvent?: (msg: string, c
           onPointerUp={() => { setTimeout(() => { dragRef.current = null; }, 0); }}
           style={{ width: '100%', height: 'auto', display: 'block', cursor: 'grab', touchAction: 'none' }} />
       </div>
-      <div style={{ fontSize: 12, color: '#9ca3af', marginTop: 4 }}>
-        La finestra segue il personaggio; trascina per guardarti intorno, pizzica con due dita per zoomare, tocca un mostro per razza, livello e team.
+      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 56px)', gap: 6, justifyContent: 'center', marginTop: 8 }}>
+        <span />
+        <button style={btn} onClick={() => move(0, -1)} aria-label="Nord">⬆️</button>
+        <span />
+        <button style={btn} onClick={() => move(-1, 0)} aria-label="Ovest">⬅️</button>
+        <button style={btn} onClick={() => move(0, 1)} aria-label="Sud">⬇️</button>
+        <button style={btn} onClick={() => move(1, 0)} aria-label="Est">➡️</button>
       </div>
 
       <div style={{ marginTop: 10, minHeight: 22, color: '#fde68a' }}>{message}</div>
@@ -863,14 +868,6 @@ export default function Maze({ onEvent, focusTeam }: { onEvent?: (msg: string, c
         <button style={{ ...btn, fontSize: 14 }} onClick={listTeams}>📋 Elenco team (L)</button>
         <button style={{ ...btn, fontSize: 14 }} onClick={() => setZoom(z => Math.min(2.5, z * 1.25))}>🔍+ Zoom</button>
         <button style={{ ...btn, fontSize: 14 }} onClick={() => setZoom(z => Math.max(0.5, z * 0.8))}>🔍− Zoom</button>
-      </div>
-      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 56px)', gap: 6, justifyContent: 'center', marginTop: 8 }}>
-        <span />
-        <button style={btn} onClick={() => move(0, -1)} aria-label="Nord">⬆️</button>
-        <span />
-        <button style={btn} onClick={() => move(-1, 0)} aria-label="Ovest">⬅️</button>
-        <button style={btn} onClick={() => move(0, 1)} aria-label="Sud">⬇️</button>
-        <button style={btn} onClick={() => move(1, 0)} aria-label="Est">➡️</button>
       </div>
       <div style={{ textAlign: 'center', fontSize: 12, color: '#9ca3af', marginTop: 6 }}>
         STR {stats.str} INT {stats.int} WIS {stats.wis} CON {stats.con} DEX {stats.dex} CHA {stats.cha} · Movimento frecce/WASD · ⚔️ F · 🛡️ Q · 🧪 E · 🏃 R
