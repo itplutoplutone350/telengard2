@@ -4,6 +4,7 @@ import { BasicInterpreter } from '../lib/basicInterpreter';
 import { TelengardRuntime } from '../lib/telengardRuntime';
 import Console from '../components/Console';
 import StatsPanel from '../components/StatsPanel';
+import Maze from '../components/Maze';
 
 export default function Page() {
   const [log, setLog] = useState<string[]>([]);
@@ -55,6 +56,7 @@ export default function Page() {
     <div style={{ padding: 16, display: 'grid', gridTemplateColumns: '1fr 360px', gap: 16 }}>
       <div>
         <h1>Telengard — BASIC Interpreter (browser)</h1>
+        <Maze onEvent={(msg) => setLog(l => [...l, msg])} />
         <Console log={log} interpreterRef={interpRef} />
       </div>
       <aside>
