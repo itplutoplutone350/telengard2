@@ -412,7 +412,7 @@ export default function Maze({ onEvent, focusTeam }: { onEvent?: (msg: string, c
     {
       // Chiavi solo in zone raggiungibili senza porte, sparse e visibili
       const reachable = reachableWithoutDoors().filter(pos => !taken.some(e => e.x === pos.x && e.y === pos.y));
-      for (let i = 0; i < 140 && reachable.length; i++) {
+      for (let i = 0; i < 18 && reachable.length; i++) {
         const idx = Math.floor(Math.random() * reachable.length);
         const pos = reachable.splice(idx, 1)[0];
         taken.push(pos);
@@ -654,7 +654,7 @@ export default function Maze({ onEvent, focusTeam }: { onEvent?: (msg: string, c
           const keysInMap = objectsRef.current.filter(o => o.icon === '🗝️').length;
           const reachable = reachableWithoutDoors()
             .filter(pos => !objectsRef.current.some(o => o.pos.x === pos.x && o.pos.y === pos.y));
-          for (let i = 0; i < Math.min(8, Math.max(0, 90 - keysInMap)) && reachable.length; i++) {
+          for (let i = 0; i < Math.min(2, Math.max(0, 24 - keysInMap)) && reachable.length; i++) {
             const idx = Math.floor(Math.random() * reachable.length);
             objectsRef.current.push({ pos: reachable.splice(idx, 1)[0], icon: '🗝️' });
           }
