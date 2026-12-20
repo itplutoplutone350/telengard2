@@ -149,11 +149,18 @@ export default function Maze({ onEvent, focusTeam }: { onEvent?: (msg: string, c
   const [player, setPlayer] = useState<Pos>({ x: 1, y: 1 });
   // Il tuo team: tu sei il capo, i compagni ti seguono in fila
   const PLAYER_TEAM = 'Umani — Compagnia della Corona';
-  const [companions, setCompanions] = useState<{ pos: Pos; hp: number; icon: string }[]>([
-    { pos: { x: 1, y: 1 }, hp: 14, icon: '🛡️' },
-    { pos: { x: 1, y: 1 }, hp: 12, icon: '🏹' },
-  ]);
+  const [companions, setCompanions] = useState<{ pos: Pos; hp: number; icon: string }[]>(() => {
+    // Numero iniziale come gli altri team: 3-5 individui in tutto, te compreso
+    const total = 3 + Math.floor(Math.random() * 3);
+    const icons = ['🛡️', '🏹', '🗡️', '🔮'];
+    return Array.from({ length: total - 1 }, (_, i) => ({ pos: { x: 1, y: 1 }, hp: 12 + i * 2, icon: icons[i % icons.length] }));
+  });
   const trailRef = useRef<Pos[]>([]);
+  const companionsRef = useRef(companions);
+  const updateCompanions = (next: { pos: Pos; hp: number; icon: string }[]) => {
+    companionsRef.current = next;
+    setCompanions(next);
+  };
   const [hp, setHp] = useState(20);
   const [gold, setGold] = useState(0);
   const [level, setLevel] = useState(1);
@@ -188,6 +195,11 @@ export default function Maze({ onEvent, focusTeam }: { onEvent?: (msg: string, c
   useEffect(() => { setPan({ x: 0, y: 0 }); }, [player]);
   useEffect(() => {
     if (!focusTeam) return;
+    if (focusTeam.team === PLAYER_TEAM) {
+      setPan({ x: 0, y: 0 });
+      say(`🎯 Mappa focalizzata su 🧙 [[${PLAYER_TEAM}]]: siete ${companionsRef.current.length + 1} in tutto, tu compreso, intorno a (${player.x}, ${player.y}).`, 'info');
+      return;
+    }
     const member = monstersRef.current.find(m => m.team === focusTeam.team);
     if (!member) { say(`Il team ${focusTeam.team} non esiste più nel labirinto.`, 'info'); return; }
     setPan({ x: member.home.x - player.x, y: member.home.y - player.y });
@@ -226,6 +238,9 @@ export default function Maze({ onEvent, focusTeam }: { onEvent?: (msg: string, c
       if (!homesSeen.has(m.team)) { homesSeen.add(m.team); stamp(m.home.x, m.home.y, 5, m.team); }
       stamp(m.pos.x, m.pos.y, 2, m.team);
     }
+    // Zona del tuo team: stessa logica a due colori, origine intorno a te
+    stamp(player.x, player.y, 5, PLAYER_TEAM);
+    for (const c of companions) stamp(c.pos.x, c.pos.y, 2, PLAYER_TEAM);
     const colorCache = new Map<string, ReturnType<typeof teamColors>>();
     const colorsFor = (team: string) => {
       let c = colorCache.get(team);
@@ -330,6 +345,10 @@ export default function Maze({ onEvent, focusTeam }: { onEvent?: (msg: string, c
     }
     setMonsters(groups);
     setPlayer({ x: 1, y: 1 });
+    // I compagni superstiti scendono con te: ripartono dalla tua casella,
+    // non restano nelle coordinate del labirinto precedente (magari in un muro).
+    trailRef.current = [];
+    updateCompanions(companionsRef.current.map(c => ({ ...c, pos: { x: 1, y: 1 } })));
   }, [seed, exit, randomFloor, level]);
 
   // Sopra la mappa va solo la prima riga: un elenco team intero lì
@@ -505,23 +524,36 @@ export default function Maze({ onEvent, focusTeam }: { onEvent?: (msg: string, c
           if (falling) lines.push(`In declino ${falling.icon} [[${falling.team}]]: le perdite si fanno sentire e la zona si restringe; se i nemici premono ancora, potrebbe essere costretto a fuggire.`);
           if (struggling.length) lines.push(`In difficoltà ${struggling.map(s => `${s.icon} [[${s.team}]] (${s.count} rimasti)`).join(' e ')}: pochi, feriti, aggrappati alla loro zona.`);
           if (extinct.length) lines.push(`☠️ Scomparsi dalla storia: ${extinct.join('; ')}. Le loro zone, ormai senza padroni, saranno contese dai vicini.`);
+          const party = companionsRef.current.length + 1;
+          lines.push(party > 1
+            ? `E poi ci siete voi: 🧙 [[${PLAYER_TEAM}]] conta ${party} individui, capo compreso, in marcia tra le zone contese.`
+            : `E poi ci sei tu, solo: 🧙 [[${PLAYER_TEAM}]] è ridotta al suo capo, in cerca di compagni.`);
           if (!rising && !falling && !extinct.length) lines.push('È una tregua armata: ogni team presidia la sua zona, gli esploratori si osservano ai confini e nessuno osa ancora la guerra aperta.');
           say(lines.join('\n'));
           chronicleRef.current = new Map(standings.map(s => [s.team, s.power]));
         }
 
-        // 👥 Demografia del tuo team e combattimento dei compagni
-        setCompanions(cs => {
-          let next = cs.map(c => ({ ...c }));
-          // I compagni attaccano mostri adiacenti e possono essere feriti
+        // 👥 Demografia del tuo team e combattimento dei compagni.
+        // Calcolato fuori dall'updater di stato: niente effetti collaterali
+        // (messaggi, oro) dentro setCompanions, che React può rieseguire.
+        {
+          let next = companionsRef.current.map(c => ({ ...c }));
+          let partyKilled = false;
           for (const c of next) {
-            const enemy = ms.find(m => Math.abs(m.pos.x - c.pos.x) + Math.abs(m.pos.y - c.pos.y) === 1);
+            const enemy = ms.find(m => m.hp > 0 && Math.abs(m.pos.x - c.pos.x) + Math.abs(m.pos.y - c.pos.y) === 1);
             if (enemy) {
               const dmg = 2 + Math.floor(Math.random() * 5);
               enemy.hp -= dmg;
               c.hp -= Math.max(0, Math.floor(Math.random() * 3));
-              if (enemy.hp <= 0) say(`🛡️ Un compagno della [[${PLAYER_TEAM}]] uccide ${enemy.icon} ${enemy.name}!`);
+              if (enemy.hp <= 0) { partyKilled = true; say(`🛡️ Un compagno della [[${PLAYER_TEAM}]] uccide ${enemy.icon} ${enemy.name}!`); }
             }
+          }
+          if (partyKilled) {
+            // Via subito i cadaveri: niente mostri morti in mappa fino al turno dopo,
+            // né compagni che "uccidono" due volte lo stesso nemico.
+            ms = ms.filter(m => m.hp > 0);
+            monstersRef.current = ms;
+            setMonsters(ms);
           }
           const fallen = next.filter(c => c.hp <= 0);
           if (fallen.length) say(`💀 ${fallen.length} compagno/i della [[${PLAYER_TEAM}]] è caduto in battaglia.`);
@@ -530,18 +562,20 @@ export default function Maze({ onEvent, focusTeam }: { onEvent?: (msg: string, c
           if (turn % 5 === 0) {
             const cap = 2 + charLevelRef.current;
             if (next.length >= 1 && next.length < cap && goldRef.current >= 20) {
+              goldRef.current -= 20;
               setGold(g => g - 20);
               const icons = ['🛡️', '🏹', '🗡️', '🔮', '⛏️'];
               next.push({ pos: playerRef.current, hp: 12 + charLevelRef.current * 2, icon: icons[next.length % icons.length] });
               say(`👥 Un nuovo compagno si unisce alla [[${PLAYER_TEAM}]] (costo 20 oro): ora siete ${next.length + 1} in tutto.`);
             } else if (next.length === 0 && goldRef.current >= 30) {
+              goldRef.current -= 30;
               setGold(g => g - 30);
               next.push({ pos: playerRef.current, hp: 14, icon: '🛡️' });
               say(`👥 Un avventuriero solitario si unisce alla [[${PLAYER_TEAM}]] (costo 30 oro).`);
             }
           }
-          return next;
-        });
+          updateCompanions(next);
+        }
       }
     }, 5000);
     return () => clearInterval(id);
@@ -550,10 +584,12 @@ export default function Maze({ onEvent, focusTeam }: { onEvent?: (msg: string, c
 
   const followPlayer = useCallback((next: Pos) => {
     trailRef.current = [player, ...trailRef.current].slice(0, 24);
-    setCompanions(cs => cs.map((c, i) => {
-      const target = trailRef.current[Math.min(i * 2 + 1, trailRef.current.length - 1)] ?? player;
-      return { ...c, pos: target };
-    }));
+    // In fila vera: il primo compagno occupa la casella che hai appena
+    // lasciato, il secondo quella prima ancora, e così via.
+    updateCompanions(companionsRef.current.map((c, i) => ({
+      ...c,
+      pos: trailRef.current[Math.min(i, trailRef.current.length - 1)] ?? player,
+    })));
     setPlayer(next);
   }, [player]);
 
@@ -629,10 +665,11 @@ export default function Maze({ onEvent, focusTeam }: { onEvent?: (msg: string, c
     // Un unico blocco: l'elenco arriva intero nella finestra informazioni,
     // senza 30+ messaggi separati che fanno saltare lo scroll riga per riga.
     say([
-      `📋 Team nel labirinto (${rows.length} team, ${monsters.length} mostri):`,
+      `📋 Team nel labirinto (${rows.length + 1} team, ${monsters.length} mostri + la tua Compagnia):`,
+      `🧙 [[${PLAYER_TEAM}]] — razza Umani, ${companions.length + 1} individui (tu sei il capo)`,
       ...rows.map(r => `${r.icon} [[${r.team}]] — razza ${r.race}, ${r.count} individui`),
     ].join('\n'), 'info');
-  }, [monsters]);
+  }, [monsters, companions]);
 
   const defend = () => { setDefending(true); say('🛡️ In difesa: il prossimo contrattacco farà meno danni.'); monsterTurn(player, monsters); };
   const drinkPotion = () => {
