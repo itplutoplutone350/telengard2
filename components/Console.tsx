@@ -8,9 +8,10 @@ type Props = {
   title?: string;
   showInput?: boolean;
   rows?: number;
+  onTeamClick?: (team: string) => void;
 };
 
-export default function Console({ log, interpreterRef, title, showInput = true, rows = 12 }: Props) {
+export default function Console({ log, interpreterRef, title, showInput = true, rows = 12, onTeamClick }: Props) {
   const inputRef = useRef<HTMLInputElement | null>(null);
   const logRef = useRef<HTMLDivElement | null>(null);
   // Segui il fondo solo se l'utente è già in fondo: se sta rileggendo
@@ -63,8 +64,14 @@ export default function Console({ log, interpreterRef, title, showInput = true, 
       <div ref={logRef} onScroll={onScroll} style={{ height: `calc(${rows} * 1.45em)`, overflowY: 'auto', overflowX: 'hidden', whiteSpace: 'pre-wrap', fontSize: 13, lineHeight: 1.45, paddingRight: 6 }}>
         {log.map((l, i) => {
           const isMonsterAction = /\bAPPEARS!|\bHITS YOU FOR\b|\bIS SLAIN!/.test(l);
+          const parts = l.split(/\[\[([^\]]+)\]\]/g);
           return (
-            <div key={i} style={{ marginBottom: 2, color: isMonsterAction ? '#ffffff' : undefined, fontWeight: isMonsterAction ? 700 : undefined }}>{l}</div>
+            <div key={i} style={{ marginBottom: 2, color: isMonsterAction ? '#ffffff' : undefined, fontWeight: isMonsterAction ? 700 : undefined }}>
+              {parts.map((part, j) => j % 2 === 1
+                ? <button key={j} onClick={() => onTeamClick?.(part)} title="Focalizza la mappa su questo team"
+                    style={{ background: 'none', border: 'none', padding: 0, color: '#fde68a', textDecoration: 'underline', cursor: 'pointer', font: 'inherit', fontWeight: 700 }}>{part}</button>
+                : <span key={j}>{part}</span>)}
+            </div>
           );
         })}
       </div>

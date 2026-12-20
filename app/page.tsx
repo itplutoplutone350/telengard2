@@ -8,6 +8,7 @@ import Maze from '../components/Maze';
 export default function Page() {
   const [log, setLog] = useState<string[]>([]);
   const [infoLog, setInfoLog] = useState<string[]>([]);
+  const [focusTeam, setFocusTeam] = useState<{ team: string; nonce: number } | null>(null);
   const [running, setRunning] = useState(false);
   const interpRef = useRef<BasicInterpreter | null>(null);
 
@@ -55,13 +56,13 @@ export default function Page() {
     <div style={{ padding: 16, maxWidth: 900, margin: '0 auto' }}>
       <div>
         <h1>Telengard — BASIC Interpreter (browser)</h1>
-        <Maze onEvent={(msg, channel) => channel === 'info' ? setInfoLog(l => [...l.slice(-199), msg]) : setLog(l => [...l.slice(-199), msg])} />
+        <Maze focusTeam={focusTeam} onEvent={(msg, channel) => channel === 'info' ? setInfoLog(l => [...l.slice(-199), msg]) : setLog(l => [...l.slice(-199), msg])} />
         <button onClick={startBasic} disabled={running} style={{ marginBottom: 8, padding: '8px 12px', borderRadius: 8, border: '1px solid #444', background: '#1f2937', color: '#fff', cursor: 'pointer' }}>
           ▶️ Avvia console BASIC
         </button>
         <div style={{ display: 'flex', gap: 12, flexWrap: 'wrap' }}>
-          <Console title="ℹ️ Informazioni richieste" log={infoLog} showInput={false} rows={10} />
-          <Console title="⚔️ Eventi di gioco" log={log} interpreterRef={interpRef} rows={10} />
+          <Console title="ℹ️ Informazioni richieste" log={infoLog} showInput={false} rows={10} onTeamClick={(team) => setFocusTeam({ team, nonce: Date.now() })} />
+          <Console title="⚔️ Eventi di gioco" log={log} interpreterRef={interpRef} rows={10} onTeamClick={(team) => setFocusTeam({ team, nonce: Date.now() })} />
         </div>
       </div>
     </div>

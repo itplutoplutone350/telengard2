@@ -143,7 +143,7 @@ function teamName(): string {
   return `${TEAM_PREFIX[Math.floor(Math.random() * TEAM_PREFIX.length)]} ${TEAM_SUFFIX[Math.floor(Math.random() * TEAM_SUFFIX.length)]}`;
 }
 
-export default function Maze({ onEvent }: { onEvent?: (msg: string, channel?: 'info' | 'event') => void }) {
+export default function Maze({ onEvent, focusTeam }: { onEvent?: (msg: string, channel?: 'info' | 'event') => void; focusTeam?: { team: string; nonce: number } | null }) {
   const [seed, setSeed] = useState(0);
   const { grid, doors } = useMemo(() => generateMaze(), [seed]);
   const [player, setPlayer] = useState<Pos>({ x: 1, y: 1 });
@@ -179,6 +179,13 @@ export default function Maze({ onEvent }: { onEvent?: (msg: string, channel?: 'i
   const camX = clampCam(player.x - Math.floor(VIEW_W / 2) + pan.x, GW - VIEW_W);
   const camY = clampCam(player.y - Math.floor(VIEW_H / 2) + pan.y, GH - VIEW_H);
   useEffect(() => { setPan({ x: 0, y: 0 }); }, [player]);
+  useEffect(() => {
+    if (!focusTeam) return;
+    const member = monstersRef.current.find(m => m.team === focusTeam.team);
+    if (!member) { say(`Il team ${focusTeam.team} non esiste più nel labirinto.`, 'info'); return; }
+    setPan({ x: member.home.x - player.x, y: member.home.y - player.y });
+    say(`🎯 Mappa focalizzata su ${member.icon} ${member.team}: zona intorno alla loro base (${member.home.x}, ${member.home.y}). Muoviti per ricentrare su di te.`, 'info');
+  }, [focusTeam]);
   useEffect(() => {
     const id = setInterval(() => setBlink(b => !b), 450);
     return () => clearInterval(id);
@@ -395,7 +402,7 @@ export default function Maze({ onEvent }: { onEvent?: (msg: string, channel?: 'i
               if (d > bestDist) { bestDist = d; refuge = cand; }
             }
             for (const m of alive) m.home = refuge;
-            events.push(`🏃 Il team ${team} rischia la sconfitta e fugge verso una nuova zona!`);
+            events.push(`🏃 Il team [[${team}]] rischia la sconfitta e fugge verso una nuova zona!`);
           }
         }
         for (const m of ms) {
@@ -409,8 +416,8 @@ export default function Maze({ onEvent }: { onEvent?: (msg: string, channel?: 'i
             const significant = enemy.hp <= 0 || m.rank >= 12 || enemy.rank >= 12 || dmg >= 8;
             if (significant) {
               events.push(enemy.hp <= 0
-                ? `🏆 Combattimento significativo: ${m.icon} ${m.name} (${m.team}) uccide ${enemy.icon} ${enemy.name} (${enemy.team}) nella lotta per il territorio!`
-                : `⚔️ Combattimento significativo: ${m.icon} ${m.name} (${m.team}) colpisce ${enemy.icon} ${enemy.name} (${enemy.team}) per ${dmg}!`);
+                ? `🏆 Combattimento significativo: ${m.icon} ${m.name} ([[${m.team}]]) uccide ${enemy.icon} ${enemy.name} ([[${enemy.team}]]) nella lotta per il territorio!`
+                : `⚔️ Combattimento significativo: ${m.icon} ${m.name} ([[${m.team}]]) colpisce ${enemy.icon} ${enemy.name} ([[${enemy.team}]]) per ${dmg}!`);
             }
             continue;
           }
@@ -483,10 +490,10 @@ export default function Maze({ onEvent }: { onEvent?: (msg: string, channel?: 'i
           const struggling = standings.filter(s => s.count <= 2 || s.avgHp < 5).slice(-2);
           const lines: string[] = [];
           lines.push(`📜 Cronaca del dungeon — Era ${eraRef.current}. Nel labirinto vivono ${ms.length} mostri in ${standings.length} team, e le zone colorate raccontano chi comanda.`);
-          lines.push(`A prevalere sono ${top.icon} ${top.team}: ${top.count} ${top.race} tengono la zona più forte del dungeon${second ? `, seguiti da ${second.icon} ${second.team} (${second.count} individui)` : ''}. Chi attraversa i loro territori lo fa a proprio rischio.`);
-          if (rising) lines.push(`In ascesa ${rising.icon} ${rising.team}: nascite e vittorie ne hanno accresciuto la forza, e gli esploratori spingono i confini sempre più lontano dalla base.`);
-          if (falling) lines.push(`In declino ${falling.icon} ${falling.team}: le perdite si fanno sentire e la zona si restringe; se i nemici premono ancora, potrebbe essere costretto a fuggire.`);
-          if (struggling.length) lines.push(`In difficoltà ${struggling.map(s => `${s.icon} ${s.team} (${s.count} rimasti)`).join(' e ')}: pochi, feriti, aggrappati alla loro zona.`);
+          lines.push(`A prevalere sono ${top.icon} [[${top.team}]]: ${top.count} ${top.race} tengono la zona più forte del dungeon${second ? `, seguiti da ${second.icon} [[${second.team}]] (${second.count} individui)` : ''}. Chi attraversa i loro territori lo fa a proprio rischio.`);
+          if (rising) lines.push(`In ascesa ${rising.icon} [[${rising.team}]]: nascite e vittorie ne hanno accresciuto la forza, e gli esploratori spingono i confini sempre più lontano dalla base.`);
+          if (falling) lines.push(`In declino ${falling.icon} [[${falling.team}]]: le perdite si fanno sentire e la zona si restringe; se i nemici premono ancora, potrebbe essere costretto a fuggire.`);
+          if (struggling.length) lines.push(`In difficoltà ${struggling.map(s => `${s.icon} [[${s.team}]] (${s.count} rimasti)`).join(' e ')}: pochi, feriti, aggrappati alla loro zona.`);
           if (extinct.length) lines.push(`☠️ Scomparsi dalla storia: ${extinct.join('; ')}. Le loro zone, ormai senza padroni, saranno contese dai vicini.`);
           if (!rising && !falling && !extinct.length) lines.push('È una tregua armata: ogni team presidia la sua zona, gli esploratori si osservano ai confini e nessuno osa ancora la guerra aperta.');
           say(lines.join('\n'));
@@ -571,7 +578,7 @@ export default function Maze({ onEvent }: { onEvent?: (msg: string, channel?: 'i
     // senza 30+ messaggi separati che fanno saltare lo scroll riga per riga.
     say([
       `📋 Team nel labirinto (${rows.length} team, ${monsters.length} mostri):`,
-      ...rows.map(r => `${r.icon} ${r.team} — razza ${r.race}, ${r.count} individui`),
+      ...rows.map(r => `${r.icon} [[${r.team}]] — razza ${r.race}, ${r.count} individui`),
     ].join('\n'), 'info');
   }, [monsters]);
 
