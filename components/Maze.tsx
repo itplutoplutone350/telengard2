@@ -156,7 +156,7 @@ export default function Maze({ onEvent }: { onEvent?: (msg: string) => void }) {
   const viewRef = useRef<HTMLDivElement | null>(null);
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const [view, setView] = useState<Pos>({ x: 0, y: 0 });
-  const CELL = 28;
+  const CELL = 16;
   useEffect(() => {
     const canvas = canvasRef.current;
     if (!canvas) return;
@@ -187,7 +187,7 @@ export default function Maze({ onEvent }: { onEvent?: (msg: string) => void }) {
         }
       }
     }
-  }, [grid, doors]);
+  }, [grid, doors, monsters, player]); // ridisegna a ogni turno: mai tela nera
 
   useEffect(() => {
     const el = viewRef.current;
@@ -418,7 +418,7 @@ export default function Maze({ onEvent }: { onEvent?: (msg: string) => void }) {
     return () => window.removeEventListener('keydown', onKey);
   });
 
-  const btn: React.CSSProperties = { padding: '10px 14px', borderRadius: 8, border: '1px solid #444', background: '#1f2937', color: '#fff', fontSize: 18, cursor: 'pointer', minWidth: 52 };
+  const btn: React.CSSProperties = { padding: '10px 14px', borderRadius: 8, border: '1px solid #444', background: '#1f2937', color: '#fff', fontSize: 13, cursor: 'pointer', minWidth: 52 };
 
   return (
     <div style={{ background: '#111827', padding: 12, borderRadius: 8, marginBottom: 16 }}>
@@ -445,19 +445,19 @@ export default function Maze({ onEvent }: { onEvent?: (msg: string) => void }) {
           ))}
           {Array.from(doors).map(key => {
             const [x, y] = key.split(',').map(Number);
-            return <div key={`door-${key}`} style={{ position: 'absolute', left: x * CELL, top: y * CELL, width: CELL, height: CELL, display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: 18 }}>🚪</div>;
+            return <div key={`door-${key}`} style={{ position: 'absolute', left: x * CELL, top: y * CELL, width: CELL, height: CELL, display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: 13 }}>🚪</div>;
           })}
-          <div style={{ position: 'absolute', left: exit.x * CELL, top: exit.y * CELL, width: CELL, height: CELL, display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: 18 }}>🏁</div>
+          <div style={{ position: 'absolute', left: exit.x * CELL, top: exit.y * CELL, width: CELL, height: CELL, display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: 13 }}>🏁</div>
           {objects.map((o, i) => (
-            <div key={`obj-${i}`} style={{ position: 'absolute', left: o.pos.x * CELL, top: o.pos.y * CELL, width: CELL, height: CELL, display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: 18 }}>{o.icon}</div>
+            <div key={`obj-${i}`} style={{ position: 'absolute', left: o.pos.x * CELL, top: o.pos.y * CELL, width: CELL, height: CELL, display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: 13 }}>{o.icon}</div>
           ))}
           {monsters.map((m, i) => (
             <div key={`mon-${i}`}
               onClick={() => say(`${m.icon} Razza: ${m.name} · Livello: ${m.mlevel} · Team: ${m.team} · HP: ${m.hp}${m.undead ? ' · non morto' : ''}`)}
               title={`${m.name} liv. ${m.mlevel} — ${m.team}`}
-              style={{ position: 'absolute', left: m.pos.x * CELL, top: m.pos.y * CELL, width: CELL, height: CELL, display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: 18, cursor: 'pointer' }}>{m.icon}</div>
+              style={{ position: 'absolute', left: m.pos.x * CELL, top: m.pos.y * CELL, width: CELL, height: CELL, display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: 13, cursor: 'pointer' }}>{m.icon}</div>
           ))}
-          <div style={{ position: 'absolute', left: player.x * CELL, top: player.y * CELL, width: CELL, height: CELL, display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: 18, background: 'rgba(113,63,18,0.8)' }}>
+          <div style={{ position: 'absolute', left: player.x * CELL, top: player.y * CELL, width: CELL, height: CELL, display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: 13, background: 'rgba(113,63,18,0.8)' }}>
             <span className="telengard-player">🧙</span>
           </div>
         </div>
