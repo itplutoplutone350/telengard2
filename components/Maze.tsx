@@ -6,7 +6,30 @@ const COLS = 15;
 const ROWS = 11;
 const GW = COLS * 2 + 1;
 const GH = ROWS * 2 + 1;
-const MONSTERS = ['👹', '👺', '💀', '🧌', '🐉'];
+// I 20 tipi di mostro di Telengard, in ordine di rango crescente (manuale, sez. 5.4).
+// undead = non morto (respingibile con Turn Undead), special = capacità speciale.
+const MONSTER_TYPES = [
+  { name: 'Gnoll', icon: '🐺', undead: false, special: '' },
+  { name: 'Kobold', icon: '🦎', undead: false, special: '' },
+  { name: 'Skeleton', icon: '💀', undead: true, special: '' },
+  { name: 'Hobbit', icon: '🧑', undead: false, special: 'steal' },
+  { name: 'Zombie', icon: '🧟', undead: true, special: '' },
+  { name: 'Orc', icon: '👹', undead: false, special: '' },
+  { name: 'Fighter', icon: '⚔️', undead: false, special: '' },
+  { name: 'Mummy', icon: '🧻', undead: true, special: 'drain' },
+  { name: 'Elf', icon: '🧝', undead: false, special: '' },
+  { name: 'Ghoul', icon: '👺', undead: true, special: 'paralyze' },
+  { name: 'Dwarf', icon: '🧔', undead: false, special: '' },
+  { name: 'Troll', icon: '🧌', undead: false, special: 'regenerate' },
+  { name: 'Wraith', icon: '👻', undead: true, special: 'drain' },
+  { name: 'Ogre', icon: '👾', undead: false, special: '' },
+  { name: 'Minotaur', icon: '🐂', undead: false, special: '' },
+  { name: 'Giant', icon: '🦣', undead: false, special: '' },
+  { name: 'Specter', icon: '🌫️', undead: true, special: 'drain' },
+  { name: 'Vampire', icon: '🧛', undead: true, special: 'drain' },
+  { name: 'Demon', icon: '😈', undead: false, special: 'spellresist' },
+  { name: 'Dragon', icon: '🐉', undead: false, special: 'firebreath' },
+];
 const OBJECTS = ['💰', '🗝️', '🧪', '⚔️', '🛡️'];
 
 // Labirinto a caselle: true = muro, false = pavimento.
@@ -50,7 +73,14 @@ export default function Maze({ onEvent }: { onEvent?: (msg: string) => void }) {
   const [potions, setPotions] = useState(1);
   const [defending, setDefending] = useState(false);
   const [message, setMessage] = useState('Esplora il labirinto: frecce, WASD o pulsanti. I mostri possono apparire a caso e si muovono.');
-  const [monsters, setMonsters] = useState<{ pos: Pos; icon: string; hp: number }[]>([]);
+  type Monster = { pos: Pos; icon: string; hp: number; name: string; rank: number; mlevel: number; undead: boolean; special: string };
+  const [monsters, setMonsters] = useState<Monster[]>([]);
+  const [xp, setXp] = useState(0);
+  const [charLevel, setCharLevel] = useState(1);
+  const [stats] = useState(() => {
+    const roll = () => 3 + Math.floor(Math.random() * 16);
+    return { str: roll(), int: roll(), wis: roll(), con: roll(), dex: roll(), cha: roll() };
+  });
   const [objects, setObjects] = useState<{ pos: Pos; icon: string }[]>([]);
   const exit = useMemo<Pos>(() => ({ x: GW - 2, y: GH - 2 }), []);
 
@@ -76,8 +106,8 @@ export default function Maze({ onEvent }: { onEvent?: (msg: string) => void }) {
   const say = (msg: string) => { setMessage(msg); onEvent?.(msg); };
 
   // A ogni turno: i mostri si muovono a caso; con probabilità ~18% ne appare uno nuovo (max 5).
-  const monsterTurn = useCallback((playerPos: Pos, current: { pos: Pos; icon: string; hp: number }[]) => {
-    let next = current.map(m => {
+  const monsterTurn = useCallback((playerPos: Pos, current: Monster[]) => {
+    let next = current.map(m => { if (m.special === 'regenerate') m = { ...m, hp: m.hp + 1 };
       if (Math.random() < 0.4) return m;
       const dirs = [{ dx: 0, dy: -1 }, { dx: 1, dy: 0 }, { dx: 0, dy: 1 }, { dx: -1, dy: 0 }]
         .filter(d => isFloor(m.pos.x + d.dx, m.pos.y + d.dy));
@@ -89,9 +119,14 @@ export default function Maze({ onEvent }: { onEvent?: (msg: string) => void }) {
     });
     if (next.length < 5 && Math.random() < 0.18) {
       const pos = randomFloor([playerPos, exit, ...next.map(m => m.pos)]);
-      const icon = MONSTERS[Math.floor(Math.random() * MONSTERS.length)];
-      next = [...next, { pos, icon, hp: 6 + level * 2 }];
-      say(`${icon} Un mostro appare nel labirinto e inizia a muoversi!`);
+      // Tipo scelto con rango pesato verso il basso ai primi livelli, come in Telengard
+      const maxRank = Math.min(20, 4 + level * 3);
+      const rank = 1 + Math.floor(Math.pow(Math.random(), 1.6) * maxRank);
+      const type = MONSTER_TYPES[rank - 1];
+      const mlevel = Math.max(1, level + Math.floor(Math.random() * 3) - 1);
+      const hp = Math.max(2, Math.round(mlevel * (1 + rank * 0.55) + Math.random() * 6));
+      next = [...next, { pos, icon: type.icon, hp, name: type.name, rank, mlevel, undead: type.undead, special: type.special }];
+      say(`${type.icon} Un ${type.name} di livello ${mlevel}${type.undead ? ' (non morto)' : ''} appare nel labirinto!`);
     }
     setMonsters(next);
     return next;
@@ -103,20 +138,31 @@ export default function Maze({ onEvent }: { onEvent?: (msg: string) => void }) {
 
     const monster = monsters.find(m => m.pos.x === next.x && m.pos.y === next.y);
     if (monster) {
-      const dmg = 3 + Math.floor(Math.random() * 5);
-      const counter = defending ? Math.floor(Math.random() * 2) : 1 + Math.floor(Math.random() * 4);
+      const dmg = Math.max(1, Math.floor(Math.random() * 8) + 1 + Math.floor((stats.str - 10) / 3));
+      let counter = Math.max(0, Math.floor(Math.random() * (2 + monster.rank)) + Math.floor(monster.mlevel / 2) - Math.floor((stats.con - 10) / 4));
+      if (defending) counter = Math.floor(counter / 2);
+      if (monster.special === 'firebreath' && Math.random() < 0.3) { counter += 4 + monster.mlevel; say('🔥 Il drago sputa fuoco!'); }
+      if (monster.special === 'drain' && Math.random() < 0.15) { setXp(x => Math.max(0, x - 50)); say('🌑 Il mostro ti drena esperienza! -50 XP'); }
+      if (monster.special === 'steal' && Math.random() < 0.2) { setGold(g => Math.max(0, g - 15)); say('🪙 Ti ha rubato 15 oro!'); }
       setDefending(false);
       setHp(h => Math.max(0, h - counter));
       if (monster.hp - dmg <= 0) {
-        const loot = 10 + Math.floor(Math.random() * 40);
+        const loot = Math.floor(Math.random() * 20 * monster.rank);
+        const gainedXp = monster.mlevel * monster.rank * 10; // formula Telengard: livello × rango × 10
         setGold(g => g + loot);
+        setXp(x => {
+          const total = x + gainedXp;
+          const newLevel = 1 + Math.floor(Math.sqrt(total / 100));
+          if (newLevel > charLevel) { setCharLevel(newLevel); setHp(h => h + 6); }
+          return total;
+        });
         const rest = monsters.filter(m => m !== monster);
-        say(`${monster.icon} Mostro ucciso! +${loot} oro, subiti ${counter} danni.`);
+        say(`${monster.icon} ${monster.name} (liv. ${monster.mlevel}) ucciso! +${gainedXp} XP, +${loot} oro, subiti ${counter} danni.`);
         setPlayer(next);
         monsterTurn(next, rest);
       } else {
         const updated = monsters.map(m => m === monster ? { ...m, hp: m.hp - dmg } : m);
-        say(`${monster.icon} Colpisci il mostro per ${dmg} (HP mostro ${monster.hp - dmg}). Contrattacco: ${counter} danni.`);
+        say(`${monster.icon} Colpisci ${monster.name} per ${dmg} (HP mostro ${monster.hp - dmg}). Contrattacco: ${counter} danni.`);
         monsterTurn(player, updated);
       }
       return;
@@ -186,7 +232,7 @@ export default function Maze({ onEvent }: { onEvent?: (msg: string) => void }) {
       <style>{`@keyframes telengard-blink { 0%,100% { opacity: 1; transform: scale(1.15); } 50% { opacity: 0.15; transform: scale(0.9); } } .telengard-player { animation: telengard-blink 0.8s steps(1) infinite; display:inline-block; }`}</style>
       <div style={{ display: 'flex', justifyContent: 'space-between', flexWrap: 'wrap', gap: 8, marginBottom: 8 }}>
         <strong>🗺️ Labirinto — Livello {level} <span style={{color:'#9ca3af',fontSize:11}}>(muri a caselle v3)</span></strong>
-        <span>❤️ HP {hp} · 💰 Oro {gold} · 🧪 Pozioni {potions}{defending ? ' · 🛡️ in difesa' : ''}</span>
+        <span>❤️ HP {hp} · ⭐ Liv. {charLevel} ({xp} XP) · 💰 Oro {gold} · 🧪 {potions}{defending ? ' · 🛡️' : ''}</span>
         <button onClick={() => { setSeed(s => s + 1); setHp(20); say('Nuovo labirinto generato.'); }} style={{ ...btn, fontSize: 13, padding: '6px 10px' }}>🎲 Nuovo labirinto</button>
       </div>
 
@@ -231,7 +277,7 @@ export default function Maze({ onEvent }: { onEvent?: (msg: string) => void }) {
         <button style={btn} onClick={() => move(1, 0)} aria-label="Est">➡️</button>
       </div>
       <div style={{ textAlign: 'center', fontSize: 12, color: '#9ca3af', marginTop: 6 }}>
-        Movimento: frecce / WASD / pulsanti · ⚔️ F · 🛡️ Q · 🧪 E · 🏃 R · i mostri appaiono a caso e si muovono a ogni turno
+        STR {stats.str} INT {stats.int} WIS {stats.wis} CON {stats.con} DEX {stats.dex} CHA {stats.cha} · Movimento frecce/WASD · ⚔️ F · 🛡️ Q · 🧪 E · 🏃 R
       </div>
     </div>
   );
