@@ -3,7 +3,6 @@ import React, { useEffect, useRef, useState } from 'react';
 import { BasicInterpreter } from '../lib/basicInterpreter';
 import { TelengardRuntime } from '../lib/telengardRuntime';
 import Console from '../components/Console';
-import StatsPanel from '../components/StatsPanel';
 import Maze from '../components/Maze';
 
 export default function Page() {
@@ -52,7 +51,7 @@ export default function Page() {
   };
 
   return (
-    <div style={{ padding: 16, display: 'grid', gridTemplateColumns: '1fr 360px', gap: 16 }}>
+    <div style={{ padding: 16, maxWidth: 900, margin: '0 auto' }}>
       <div>
         <h1>Telengard — BASIC Interpreter (browser)</h1>
         <Maze onEvent={(msg) => setLog(l => [...l, msg])} />
@@ -61,15 +60,6 @@ export default function Page() {
         </button>
         <Console log={log} interpreterRef={interpRef} />
       </div>
-      <aside>
-        <StatsPanel />
-        <div style={{ marginTop: 12, fontSize: 12, color: '#9ca3af' }}>
-          <div>Status: {running ? 'Running' : 'Stopped'}</div>
-          <div style={{ marginTop: 8 }}>
-            NOTE: Place the full Telengard BASIC listing at <code>/public/telengard.bas</code>.
-          </div>
-        </div>
-      </aside>
     </div>
   );
 }
