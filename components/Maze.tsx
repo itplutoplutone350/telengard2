@@ -137,7 +137,7 @@ export default function Maze({ onEvent }: { onEvent?: (msg: string) => void }) {
   const [potions, setPotions] = useState(1);
   const [defending, setDefending] = useState(false);
   const [message, setMessage] = useState('Esplora il labirinto: frecce, WASD o pulsanti. I mostri possono apparire a caso e si muovono.');
-  type Monster = { pos: Pos; icon: string; hp: number; name: string; rank: number; mlevel: number; undead: boolean; special: string; revealed: boolean };
+  type Monster = { pos: Pos; icon: string; hp: number; name: string; rank: number; mlevel: number; undead: boolean; special: string; revealed: boolean; home: Pos; group: string };
   const [monsters, setMonsters] = useState<Monster[]>([]);
   const [xp, setXp] = useState(0);
   const [charLevel, setCharLevel] = useState(1);
@@ -170,9 +170,31 @@ export default function Maze({ onEvent }: { onEvent?: (msg: string) => void }) {
     const taken: Pos[] = [{ x: 1, y: 1 }, exit];
     const os = OBJECTS.map(icon => { const pos = randomFloor(taken); taken.push(pos); return { pos, icon }; });
     setObjects(os);
-    setMonsters([]);
+    // Gruppi di mostri per tipo, ognuno con la sua zona da presidiare
+    const groups: Monster[] = [];
+    const usedTypes = new Set<number>();
+    for (let g = 0; g < 4; g++) {
+      let rank = 1 + Math.floor(Math.pow(Math.random(), 1.4) * Math.min(20, 5 + level * 3));
+      if (usedTypes.has(rank)) rank = Math.min(20, rank + 1);
+      usedTypes.add(rank);
+      const type = MONSTER_TYPES[rank - 1];
+      const home = randomFloor([...taken, ...groups.map(m => m.home)]);
+      const size = 3 + Math.floor(Math.random() * 3);
+      for (let i = 0; i < size; i++) {
+        const pos = randomFloor([...taken, ...groups.map(m => m.pos)]);
+        // membri vicino alla zona del gruppo, se possibile
+        const near = Math.abs(pos.x - home.x) + Math.abs(pos.y - home.y) <= 14 ? pos : home;
+        const mlevel = Math.max(1, level + Math.floor(Math.random() * 3) - 1);
+        groups.push({
+          pos: near, icon: type.icon, name: type.name, rank, mlevel,
+          hp: Math.max(2, Math.round(mlevel * (1 + rank * 0.55) + Math.random() * 6)),
+          undead: type.undead, special: type.special, revealed: true, home, group: type.name,
+        });
+      }
+    }
+    setMonsters(groups);
     setPlayer({ x: 1, y: 1 });
-  }, [seed, exit, randomFloor]);
+  }, [seed, exit, randomFloor, level]);
 
   const say = (msg: string) => { setMessage(msg); onEvent?.(msg); };
 
@@ -196,9 +218,9 @@ export default function Maze({ onEvent }: { onEvent?: (msg: string) => void }) {
       const type = MONSTER_TYPES[rank - 1];
       const mlevel = Math.max(1, level + Math.floor(Math.random() * 3) - 1);
       const hp = Math.max(2, Math.round(mlevel * (1 + rank * 0.55) + Math.random() * 6));
-      next = [...next, { pos, icon: type.icon, hp, name: type.name, rank, mlevel, undead: type.undead, special: type.special, revealed: false }];
+      next = [...next, { pos, icon: type.icon, hp, name: type.name, rank, mlevel, undead: type.undead, special: type.special, revealed: true, home: pos, group: type.name }];
       // Nessun avviso a priori: lo scopri solo avvicinandoti
-      say('Senti un rumore nel buio…');
+      say(`${type.icon} Un ${type.name} entra nel labirinto!`);
     }
     next = next.map(m => {
       const dist = Math.abs(m.pos.x - playerPos.x) + Math.abs(m.pos.y - playerPos.y);
@@ -211,6 +233,54 @@ export default function Maze({ onEvent }: { onEvent?: (msg: string) => void }) {
     setMonsters(next);
     return next;
   }, [isFloor, randomFloor, exit, level]);
+
+  // Turno del mondo ogni 5 secondi: i gruppi presidiano la loro zona,
+  // esplorano i dintorni e combattono mostri di razza diversa.
+  useEffect(() => {
+    const id = setInterval(() => {
+      setMonsters(current => {
+        let ms = current.map(m => ({ ...m }));
+        for (const m of ms) {
+          if (m.hp <= 0) continue;
+          // Nemico di razza diversa adiacente? Combatti.
+          const enemy = ms.find(o => o !== m && o.hp > 0 && o.group !== m.group &&
+            Math.abs(o.pos.x - m.pos.x) + Math.abs(o.pos.y - m.pos.y) === 1);
+          if (enemy) {
+            const dmg = Math.max(1, Math.floor(Math.random() * (2 + m.rank)));
+            enemy.hp -= dmg;
+            if (Math.abs(m.pos.x - player.x) + Math.abs(m.pos.y - player.y) <= 10) {
+              say(enemy.hp <= 0
+                ? `⚔️ ${m.icon} ${m.name} uccide ${enemy.icon} ${enemy.name} nella lotta per il territorio!`
+                : `⚔️ ${m.icon} ${m.name} attacca ${enemy.icon} ${enemy.name} per ${dmg}!`);
+            }
+            continue;
+          }
+          // Movimento: se fuori zona rientra, altrimenti pattuglia/esplora intorno a casa
+          const distHome = Math.abs(m.pos.x - m.home.x) + Math.abs(m.pos.y - m.home.y);
+          const dirs = [{ dx: 0, dy: -1 }, { dx: 1, dy: 0 }, { dx: 0, dy: 1 }, { dx: -1, dy: 0 }]
+            .filter(d => isFloor(m.pos.x + d.dx, m.pos.y + d.dy))
+            .map(d => ({ ...d, score: Math.abs(m.pos.x + d.dx - m.home.x) + Math.abs(m.pos.y + d.dy - m.home.y) }));
+          if (!dirs.length) continue;
+          let choice;
+          if (distHome > 8) {
+            dirs.sort((a, b) => a.score - b.score);
+            choice = dirs[0];
+          } else if (Math.random() < 0.75) {
+            const patrol = dirs.filter(d => d.score <= 8);
+            choice = patrol.length ? patrol[Math.floor(Math.random() * patrol.length)] : dirs[0];
+          } else {
+            continue; // resta di guardia
+          }
+          const pos = { x: m.pos.x + choice.dx, y: m.pos.y + choice.dy };
+          if (pos.x === player.x && pos.y === player.y) continue;
+          if (ms.some(o => o !== m && o.hp > 0 && o.pos.x === pos.x && o.pos.y === pos.y)) continue;
+          m.pos = pos;
+        }
+        return ms.filter(m => m.hp > 0);
+      });
+    }, 5000);
+    return () => clearInterval(id);
+  }, [isFloor, player]);
 
   const move = useCallback((dx: number, dy: number) => {
     const next = { x: player.x + dx, y: player.y + dy };
@@ -318,11 +388,19 @@ export default function Maze({ onEvent }: { onEvent?: (msg: string) => void }) {
         <button onClick={() => { setSeed(s => s + 1); setHp(20); say('Nuovo labirinto generato.'); }} style={{ ...btn, fontSize: 13, padding: '6px 10px' }}>🎲 Nuovo labirinto</button>
       </div>
 
+      {(() => {
+        const chapters = [
+          'Capitolo I — Sei sceso nelle sale di mattoni rossi in cerca della Corona di Telengard. Le razze del dungeon si contendono le zone: sfrutta le loro guerre.',
+          'Capitolo II — Più in basso, i gruppi sono più forti e le zone più difese. Raccogli oro e sali di livello prima di affrontare i capi.',
+          'Capitolo III — Voci di drago e demoni nelle sale profonde. La Corona è vicina, ma ogni territorio è presidiato.',
+        ];
+        return <div style={{ background: '#1c1917', border: '1px solid #7f1d1d', borderRadius: 6, padding: '8px 10px', marginBottom: 8, fontSize: 13, color: '#fde68a' }}>📜 {chapters[Math.min(chapters.length - 1, level - 1)]}</div>;
+      })()}
       <div ref={viewRef} style={{ overflow: 'auto', maxHeight: 420, border: '2px solid #374151', background: '#030712' }}>
       <div style={{ display: 'grid', gridTemplateColumns: `repeat(${GW}, ${CELL}px)`, width: GW * CELL }}>
         {grid.map((row, y) => row.map((isWall, x) => {
           const isPlayer = player.x === x && player.y === y;
-          const monster = monsters.find(m => m.revealed && m.pos.x === x && m.pos.y === y);
+          const monster = monsters.find(m => m.pos.x === x && m.pos.y === y);
           const object = objects.find(o => o.pos.x === x && o.pos.y === y);
           const isExit = exit.x === x && exit.y === y;
           const isDoor = doors.has(`${x},${y}`);
