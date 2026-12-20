@@ -520,6 +520,62 @@ export default function Maze({ onEvent, focusTeam }: { onEvent?: (msg: string, c
         const events: string[] = [];
         const births: string[] = [];
         let ms = monstersRef.current.map(m => ({ ...m }));
+        // Attrazione vera, non a distanza di Manhattan: prima un tesoro o un
+        // rivale oltre un muro attirava lo stesso, e il mostro oscillava
+        // contro il muro senza mai raggiungerlo. Ora le distanze sono quelle
+        // del percorso (BFS limitata al raggio di attrazione, porte chiuse
+        // percorribili solo se il team ha una chiave o la porta è aperta):
+        // ciò che non è raggiungibile non attira e non spaventa.
+        const passableFor = (team: string, x: number, y: number) =>
+          isFloor(x, y) && ((keysRef.current.get(team) ?? 0) > 0 || openedDoorsRef.current.has(`${x},${y}`) || !doors.has(`${x},${y}`));
+        const distanceField = (target: Pos, maxDepth: number, team: string) => {
+          const field = new Map<string, number>([[`${target.x},${target.y}`, 0]]);
+          let frontier: Pos[] = [target];
+          for (let d = 1; d <= maxDepth && frontier.length; d++) {
+            const next: Pos[] = [];
+            for (const c of frontier) {
+              for (const dir of [{ dx: 0, dy: -1 }, { dx: 1, dy: 0 }, { dx: 0, dy: 1 }, { dx: -1, dy: 0 }]) {
+                const nx = c.x + dir.dx, ny = c.y + dir.dy, key = `${nx},${ny}`;
+                if (field.has(key) || !passableFor(team, nx, ny)) continue;
+                field.set(key, d);
+                next.push({ x: nx, y: ny });
+              }
+            }
+            frontier = next;
+          }
+          return field;
+        };
+        const attractionFields = (pos: Pos, team: string, rivalPositions: Pos[]) => {
+          const manhattan = (a: Pos, b: Pos) => Math.abs(a.x - b.x) + Math.abs(a.y - b.y);
+          let treasureField: Map<string, number> | null = null; let bestTreasure = Infinity;
+          const treasures = objectsRef.current
+            .filter(o => o.value && manhattan(o.pos, pos) <= 10)
+            .sort((a, b) => manhattan(a.pos, pos) - manhattan(b.pos, pos)).slice(0, 5);
+          for (const t of treasures) {
+            const field = distanceField(t.pos, 11, team);
+            const d = field.get(`${pos.x},${pos.y}`);
+            if (d !== undefined && d <= 10 && d < bestTreasure) { bestTreasure = d; treasureField = field; }
+          }
+          let rivalField: Map<string, number> | null = null; let bestRival = Infinity;
+          const rivals = rivalPositions
+            .filter(r => manhattan(r, pos) <= 7)
+            .sort((a, b) => manhattan(a, pos) - manhattan(b, pos)).slice(0, 5);
+          for (const r of rivals) {
+            const field = distanceField(r, 8, team);
+            const d = field.get(`${pos.x},${pos.y}`);
+            if (d !== undefined && d <= 7 && d < bestRival) { bestRival = d; rivalField = field; }
+          }
+          return { treasureField, rivalField };
+        };
+        const attractionScore = (fields: ReturnType<typeof attractionFields>, nx: number, ny: number, stronger: boolean, fleeingTeam: boolean) => {
+          let score = 0;
+          if (fields.treasureField) score += (fields.treasureField.get(`${nx},${ny}`) ?? 11) * 1.5;
+          if (fields.rivalField) {
+            const d = fields.rivalField.get(`${nx},${ny}`) ?? 8;
+            score += stronger && !fleeingTeam ? d * 1.2 : -d * 1.5;
+          }
+          return score;
+        };
         // Stato dei team: chi sta per essere sconfitto fugge in altre zone
         const teams = new Map<string, Monster[]>();
         for (const m of ms) teams.set(m.team, [...(teams.get(m.team) ?? []), m]);
@@ -561,33 +617,22 @@ export default function Maze({ onEvent, focusTeam }: { onEvent?: (msg: string, c
           }
           // Movimento: se fuori zona rientra, altrimenti pattuglia/esplora intorno a casa
           const distHome = Math.abs(m.pos.x - m.home.x) + Math.abs(m.pos.y - m.home.y);
-          let treasureTarget: { pos: Pos } | null = null; let treasureDist = 99;
-          for (const o of objectsRef.current) {
-            if (!o.value) continue;
-            const dist = Math.abs(o.pos.x - m.pos.x) + Math.abs(o.pos.y - m.pos.y);
-            if (dist < treasureDist) { treasureDist = dist; treasureTarget = o; }
-          }
+          // Forza LOCALE, non dell'intero team sparso nel labirinto: prima un
+          // mostro solo e debole caricava gruppi rivali perché i compagni
+          // lontani gonfiavano la sua forza, e la repulsione non scattava mai.
+          const rivals = ms.filter(o => o.team !== m.team && o.hp > 0 &&
+            Math.abs(o.pos.x - m.pos.x) + Math.abs(o.pos.y - m.pos.y) <= 7);
+          const myStrength = ms.filter(o => o.team === m.team && o.hp > 0 &&
+            Math.abs(o.pos.x - m.pos.x) + Math.abs(o.pos.y - m.pos.y) <= 7)
+            .reduce((sum, o) => sum + o.hp + o.rank, 0);
+          const rivalStrength = rivals.reduce((sum, o) => sum + o.hp + o.rank, 0);
+          const fields = attractionFields(m.pos, m.team, rivals.map(o => o.pos));
           const dirs = [{ dx: 0, dy: -1 }, { dx: 1, dy: 0 }, { dx: 0, dy: 1 }, { dx: -1, dy: 0 }]
-            .filter(d => isFloor(m.pos.x + d.dx, m.pos.y + d.dy) && ((keysRef.current.get(m.team) ?? 0) > 0 || openedDoorsRef.current.has(`${m.pos.x + d.dx},${m.pos.y + d.dy}`) || !doors.has(`${m.pos.x + d.dx},${m.pos.y + d.dy}`)))
+            .filter(d => passableFor(m.team, m.pos.x + d.dx, m.pos.y + d.dy))
             .map(d => {
               const nx = m.pos.x + d.dx, ny = m.pos.y + d.dy;
-              let score = Math.abs(nx - m.home.x) + Math.abs(ny - m.home.y);
-              // Attrazione dai tesori vicini (bersaglio precalcolato una volta per mostro)
-              if (treasureTarget && treasureDist <= 10) {
-                score += (Math.abs(nx - treasureTarget.pos.x) + Math.abs(ny - treasureTarget.pos.y)) * 1.5;
-              }
-              // Attrazione/repulsione verso gruppi antagonisti vicini, secondo forza e paura
-              const rivals = ms.filter(o => o.team !== m.team && o.hp > 0 &&
-                Math.abs(o.pos.x - m.pos.x) + Math.abs(o.pos.y - m.pos.y) <= 7);
-              if (rivals.length) {
-                const myStrength = (teams.get(m.team) ?? []).filter(o => o.hp > 0).reduce((s, o) => s + o.hp + o.rank, 0);
-                const rivalStrength = rivals.reduce((s, o) => s + o.hp + o.rank, 0);
-                const nearestRival = rivals.sort((a, b) =>
-                  (Math.abs(a.pos.x - m.pos.x) + Math.abs(a.pos.y - m.pos.y)) - (Math.abs(b.pos.x - m.pos.x) + Math.abs(b.pos.y - m.pos.y)))[0];
-                const distAfter = Math.abs(nx - nearestRival.pos.x) + Math.abs(ny - nearestRival.pos.y);
-                if (myStrength >= rivalStrength && !fleeing.has(m.team)) score += distAfter * 1.2; // attrazione: vuole scontrarsi
-                else score -= distAfter * 1.5; // repulsione: ha paura, si allontana
-              }
+              const score = Math.abs(nx - m.home.x) + Math.abs(ny - m.home.y)
+                + attractionScore(fields, nx, ny, myStrength >= rivalStrength, fleeing.has(m.team));
               return { ...d, score };
             });
           if (!dirs.length) continue;
@@ -765,34 +810,61 @@ export default function Maze({ onEvent, focusTeam }: { onEvent?: (msg: string, c
             monstersRef.current = ms;
             setMonsters(ms);
           }
-          // Compagni non al seguito: pattugliano la zona di origine e raccolgono tesori,
-          // come gli altri team. La zona di origine è dove il team è nato (1,1) e dintorni.
+          // Compagnia con le STESSE regole degli altri team: attrazione dai
+          // tesori raggiungibili entro 10 caselle e attrazione/repulsione
+          // verso i rivali entro 7, secondo la forza locale. Prima i compagni
+          // si muovevano a caso (i seguaci) o pattugliavano la zona di origine
+          // (1,1) senza cercare nulla, e raccoglievano solo per caso; i seguaci
+          // inoltre uscivano dal turno prima della raccolta, quindi un tesoro
+          // sotto i loro piedi restava lì.
           {
             const followers = Math.max(1, Math.floor((next.length + 1) / 3));
             next.forEach((c, i) => {
               if (c.hp <= 0) return;
-              if (i < followers) {
-                // Se stai fermo, chi ti segue non resta accodato: esplora intorno a te
-                const dirs = [{dx:0,dy:-1},{dx:1,dy:0},{dx:0,dy:1},{dx:-1,dy:0}]
-                  .filter(d => isFloor(c.pos.x + d.dx, c.pos.y + d.dy) &&
-                    Math.abs(c.pos.x + d.dx - playerRef.current.x) + Math.abs(c.pos.y + d.dy - playerRef.current.y) <= 5 &&
-                    ((keysRef.current.get(PLAYER_TEAM) ?? 0) > 0 || openedDoorsRef.current.has(`${c.pos.x + d.dx},${c.pos.y + d.dy}`) || !doors.has(`${c.pos.x + d.dx},${c.pos.y + d.dy}`)));
-                if (dirs.length && Math.random() < 0.8) {
-                  const d = dirs[Math.floor(Math.random() * dirs.length)];
-                  c.pos = { x: c.pos.x + d.dx, y: c.pos.y + d.dy };
-                }
-                return;
-              }
-              const home = { x: 1, y: 1 };
+              const follower = i < followers;
+              // Chi ti segue esplora intorno a te (raggio 5), gli altri
+              // presidiano la zona di origine (1,1), come i team mostri.
+              const home = follower ? playerRef.current : { x: 1, y: 1 };
               const distHome = Math.abs(c.pos.x - home.x) + Math.abs(c.pos.y - home.y);
+              const rivals = ms.filter(m => m.hp > 0 &&
+                Math.abs(m.pos.x - c.pos.x) + Math.abs(m.pos.y - c.pos.y) <= 7);
+              const myStrength = next.filter(o => o.hp > 0 &&
+                Math.abs(o.pos.x - c.pos.x) + Math.abs(o.pos.y - c.pos.y) <= 7)
+                .reduce((sum, o) => sum + o.hp + 8, 0)
+                + (Math.abs(playerRef.current.x - c.pos.x) + Math.abs(playerRef.current.y - c.pos.y) <= 7 ? 20 : 0);
+              const rivalStrength = rivals.reduce((sum, o) => sum + o.hp + o.rank, 0);
+              const fields = attractionFields(c.pos, PLAYER_TEAM, rivals.map(o => o.pos));
               const dirs = [{dx:0,dy:-1},{dx:1,dy:0},{dx:0,dy:1},{dx:-1,dy:0}]
-                .filter(d => isFloor(c.pos.x + d.dx, c.pos.y + d.dy) && ((keysRef.current.get(PLAYER_TEAM) ?? 0) > 0 || openedDoorsRef.current.has(`${c.pos.x + d.dx},${c.pos.y + d.dy}`) || !doors.has(`${c.pos.x + d.dx},${c.pos.y + d.dy}`)))
-                .map(d => ({ ...d, score: Math.abs(c.pos.x + d.dx - home.x) + Math.abs(c.pos.y + d.dy - home.y) }));
-              if (!dirs.length || Math.random() < 0.25) return;
-              let choice;
-              if (distHome > 10) { dirs.sort((a,b) => a.score - b.score); choice = dirs[0]; }
-              else { const patrol = dirs.filter(d => d.score <= 10); choice = patrol.length ? patrol[Math.floor(Math.random()*patrol.length)] : dirs[0]; }
-              c.pos = { x: c.pos.x + choice.dx, y: c.pos.y + choice.dy };
+                .filter(d => {
+                  const nx = c.pos.x + d.dx, ny = c.pos.y + d.dy;
+                  return passableFor(PLAYER_TEAM, nx, ny)
+                    && (!follower || Math.abs(nx - playerRef.current.x) + Math.abs(ny - playerRef.current.y) <= 5)
+                    && !(nx === playerRef.current.x && ny === playerRef.current.y)
+                    && !ms.some(m => m.hp > 0 && m.pos.x === nx && m.pos.y === ny)
+                    && !next.some(o => o !== c && o.hp > 0 && o.pos.x === nx && o.pos.y === ny);
+                })
+                .map(d => {
+                  const nx = c.pos.x + d.dx, ny = c.pos.y + d.dy;
+                  const score = Math.abs(nx - home.x) + Math.abs(ny - home.y)
+                    + attractionScore(fields, nx, ny, myStrength >= rivalStrength, false);
+                  return { ...d, score };
+                });
+              // Stesse probabilità dei mostri: fuori zona rientro sicuro,
+              // altrimenti mossa nel 75% dei turni (80% per i seguaci) e
+              // passo migliore nel 65% dei casi, esplorazione nel resto.
+              // Niente return anticipati: anche chi resta di guardia o è
+              // circondato raccoglie chiave/tesoro sotto i piedi, come i mostri.
+              if (dirs.length) {
+                let choice;
+                if (!follower && distHome > 10) {
+                  dirs.sort((a, b) => a.score - b.score);
+                  choice = dirs[0];
+                } else if (Math.random() < (follower ? 0.8 : 0.75)) {
+                  dirs.sort((a, b) => a.score - b.score);
+                  choice = Math.random() < 0.65 ? dirs[0] : dirs[Math.floor(Math.random() * dirs.length)];
+                }
+                if (choice) c.pos = { x: c.pos.x + choice.dx, y: c.pos.y + choice.dy };
+              }
               if (doors.has(`${c.pos.x},${c.pos.y}`) && !openedDoorsRef.current.has(`${c.pos.x},${c.pos.y}`)) {
                 keysRef.current.set(PLAYER_TEAM, Math.max(0, (keysRef.current.get(PLAYER_TEAM) ?? 1) - 1));
                 setPlayerKeys(keysRef.current.get(PLAYER_TEAM) ?? 0);
