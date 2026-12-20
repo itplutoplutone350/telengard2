@@ -186,7 +186,7 @@ export default function Maze({ onEvent, focusTeam }: { onEvent?: (msg: string, c
   const objectsRef = useRef<{ pos: Pos; icon: string; value?: number }[]>([]);
   const wealthRef = useRef(new Map<string, number>()); // ricchezza conquistata per team
   const keysRef = useRef(new Map<string, number>()); // chiavi possedute per team: una si consuma a ogni porta aperta
-  const openedDoorsRef = useRef(new Set<string>()); // porte già aperte: restano aperte
+  const openedDoorsRef = useRef(new Map<string, number>()); // porta -> turno di apertura: si richiude dopo 5 turni
   const [playerKeys, setPlayerKeys] = useState(0);
   const exit = useMemo<Pos>(() => ({ x: GW - 2, y: GH - 2 }), []);
   const viewRef = useRef<HTMLDivElement | null>(null);
@@ -351,7 +351,7 @@ export default function Maze({ onEvent, focusTeam }: { onEvent?: (msg: string, c
     setObjects(os);
     wealthRef.current = new Map();
     keysRef.current = new Map();
-    openedDoorsRef.current = new Set();
+    openedDoorsRef.current = new Map();
     setPlayerKeys(0);
     // Gruppi di mostri per tipo, ognuno con la sua zona da presidiare
     const groups: Monster[] = [];
@@ -440,6 +440,10 @@ export default function Maze({ onEvent, focusTeam }: { onEvent?: (msg: string, c
     const id = setInterval(() => {
       worldTurnRef.current += 1;
       const turn = worldTurnRef.current;
+      // Porte aperte con chiave: dopo 5 turni si richiudono
+      for (const [doorKey, openedTurn] of Array.from(openedDoorsRef.current.entries())) {
+        if (turn - openedTurn >= 5) openedDoorsRef.current.delete(doorKey);
+      }
       {
         const events: string[] = [];
         const births: string[] = [];
@@ -487,15 +491,43 @@ export default function Maze({ onEvent, focusTeam }: { onEvent?: (msg: string, c
           const distHome = Math.abs(m.pos.x - m.home.x) + Math.abs(m.pos.y - m.home.y);
           const dirs = [{ dx: 0, dy: -1 }, { dx: 1, dy: 0 }, { dx: 0, dy: 1 }, { dx: -1, dy: 0 }]
             .filter(d => isFloor(m.pos.x + d.dx, m.pos.y + d.dy) && ((keysRef.current.get(m.team) ?? 0) > 0 || openedDoorsRef.current.has(`${m.pos.x + d.dx},${m.pos.y + d.dy}`) || !doors.has(`${m.pos.x + d.dx},${m.pos.y + d.dy}`)))
-            .map(d => ({ ...d, score: Math.abs(m.pos.x + d.dx - m.home.x) + Math.abs(m.pos.y + d.dy - m.home.y) }));
+            .map(d => {
+              const nx = m.pos.x + d.dx, ny = m.pos.y + d.dy;
+              let score = Math.abs(nx - m.home.x) + Math.abs(ny - m.home.y);
+              // Attrazione dai tesori vicini
+              let nearestTreasure = 99;
+              for (const o of objectsRef.current) {
+                if (!o.value) continue;
+                const dist = Math.abs(o.pos.x - m.pos.x) + Math.abs(o.pos.y - m.pos.y);
+                if (dist < nearestTreasure) nearestTreasure = dist;
+              }
+              if (nearestTreasure <= 10) {
+                const target = objectsRef.current.filter(o => o.value)
+                  .sort((a, b) => (Math.abs(a.pos.x - m.pos.x) + Math.abs(a.pos.y - m.pos.y)) - (Math.abs(b.pos.x - m.pos.x) + Math.abs(b.pos.y - m.pos.y)))[0];
+                if (target) score += (Math.abs(nx - target.pos.x) + Math.abs(ny - target.pos.y)) * 1.5;
+              }
+              // Attrazione/repulsione verso gruppi antagonisti vicini, secondo forza e paura
+              const rivals = ms.filter(o => o.team !== m.team && o.hp > 0 &&
+                Math.abs(o.pos.x - m.pos.x) + Math.abs(o.pos.y - m.pos.y) <= 7);
+              if (rivals.length) {
+                const myStrength = (teams.get(m.team) ?? []).filter(o => o.hp > 0).reduce((s, o) => s + o.hp + o.rank, 0);
+                const rivalStrength = rivals.reduce((s, o) => s + o.hp + o.rank, 0);
+                const nearestRival = rivals.sort((a, b) =>
+                  (Math.abs(a.pos.x - m.pos.x) + Math.abs(a.pos.y - m.pos.y)) - (Math.abs(b.pos.x - m.pos.x) + Math.abs(b.pos.y - m.pos.y)))[0];
+                const distAfter = Math.abs(nx - nearestRival.pos.x) + Math.abs(ny - nearestRival.pos.y);
+                if (myStrength >= rivalStrength && !fleeing.has(m.team)) score += distAfter * 1.2; // attrazione: vuole scontrarsi
+                else score -= distAfter * 1.5; // repulsione: ha paura, si allontana
+              }
+              return { ...d, score };
+            });
           if (!dirs.length) continue;
           let choice;
           if (distHome > 8 || fleeing.has(m.team)) {
             dirs.sort((a, b) => a.score - b.score);
             choice = dirs[0];
           } else if (Math.random() < 0.75) {
-            const patrol = dirs.filter(d => d.score <= 8);
-            choice = patrol.length ? patrol[Math.floor(Math.random() * patrol.length)] : dirs[0];
+            dirs.sort((a, b) => a.score - b.score);
+            choice = Math.random() < 0.65 ? dirs[0] : dirs[Math.floor(Math.random() * dirs.length)];
           } else {
             continue; // resta di guardia
           }
@@ -504,7 +536,7 @@ export default function Maze({ onEvent, focusTeam }: { onEvent?: (msg: string, c
           if (ms.some(o => o !== m && o.hp > 0 && o.pos.x === pos.x && o.pos.y === pos.y)) continue;
           if (doors.has(`${pos.x},${pos.y}`) && !openedDoorsRef.current.has(`${pos.x},${pos.y}`)) {
             keysRef.current.set(m.team, Math.max(0, (keysRef.current.get(m.team) ?? 1) - 1));
-            openedDoorsRef.current.add(`${pos.x},${pos.y}`);
+            openedDoorsRef.current.set(`${pos.x},${pos.y}`, worldTurnRef.current);
             events.push(`🚪 [[${m.team}]] apre una porta con una chiave, che si consuma (ne restano ${keysRef.current.get(m.team)}).`);
           }
           m.pos = pos;
@@ -650,7 +682,19 @@ export default function Maze({ onEvent, focusTeam }: { onEvent?: (msg: string, c
           {
             const followers = Math.max(1, Math.floor((next.length + 1) / 3));
             next.forEach((c, i) => {
-              if (i < followers || c.hp <= 0) return;
+              if (c.hp <= 0) return;
+              if (i < followers) {
+                // Se stai fermo, chi ti segue non resta accodato: esplora intorno a te
+                const dirs = [{dx:0,dy:-1},{dx:1,dy:0},{dx:0,dy:1},{dx:-1,dy:0}]
+                  .filter(d => isFloor(c.pos.x + d.dx, c.pos.y + d.dy) &&
+                    Math.abs(c.pos.x + d.dx - playerRef.current.x) + Math.abs(c.pos.y + d.dy - playerRef.current.y) <= 5 &&
+                    ((keysRef.current.get(PLAYER_TEAM) ?? 0) > 0 || openedDoorsRef.current.has(`${c.pos.x + d.dx},${c.pos.y + d.dy}`) || !doors.has(`${c.pos.x + d.dx},${c.pos.y + d.dy}`)));
+                if (dirs.length && Math.random() < 0.8) {
+                  const d = dirs[Math.floor(Math.random() * dirs.length)];
+                  c.pos = { x: c.pos.x + d.dx, y: c.pos.y + d.dy };
+                }
+                return;
+              }
               const home = { x: 1, y: 1 };
               const distHome = Math.abs(c.pos.x - home.x) + Math.abs(c.pos.y - home.y);
               const dirs = [{dx:0,dy:-1},{dx:1,dy:0},{dx:0,dy:1},{dx:-1,dy:0}]
@@ -664,7 +708,7 @@ export default function Maze({ onEvent, focusTeam }: { onEvent?: (msg: string, c
               if (doors.has(`${c.pos.x},${c.pos.y}`) && !openedDoorsRef.current.has(`${c.pos.x},${c.pos.y}`)) {
                 keysRef.current.set(PLAYER_TEAM, Math.max(0, (keysRef.current.get(PLAYER_TEAM) ?? 1) - 1));
                 setPlayerKeys(keysRef.current.get(PLAYER_TEAM) ?? 0);
-                openedDoorsRef.current.add(`${c.pos.x},${c.pos.y}`);
+                openedDoorsRef.current.set(`${c.pos.x},${c.pos.y}`, worldTurnRef.current);
                 say(`🚪 Un compagno apre una porta con una chiave, che si consuma (ne restano ${keysRef.current.get(PLAYER_TEAM)}).`, 'info', true);
               }
               const key = objectsRef.current.find(o => o.icon === '🗝️' && o.pos.x === c.pos.x && o.pos.y === c.pos.y);
@@ -740,7 +784,7 @@ export default function Maze({ onEvent, focusTeam }: { onEvent?: (msg: string, c
       }
       keysRef.current.set(PLAYER_TEAM, (keysRef.current.get(PLAYER_TEAM) ?? 1) - 1);
       setPlayerKeys(keysRef.current.get(PLAYER_TEAM) ?? 0);
-      openedDoorsRef.current.add(`${next.x},${next.y}`);
+      openedDoorsRef.current.set(`${next.x},${next.y}`, worldTurnRef.current);
       say(`🗝️ Apri la porta: la chiave si consuma (ne restano ${keysRef.current.get(PLAYER_TEAM)}).`, 'info');
     }
 
