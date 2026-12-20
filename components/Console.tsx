@@ -9,10 +9,11 @@ type Props = {
 
 export default function Console({ log, interpreterRef }: Props) {
   const inputRef = useRef<HTMLInputElement | null>(null);
-  const endRef = useRef<HTMLDivElement | null>(null);
+  const logRef = useRef<HTMLDivElement | null>(null);
 
   useEffect(() => {
-    endRef.current?.scrollIntoView({ behavior: 'smooth' });
+    const el = logRef.current;
+    if (el) el.scrollTop = el.scrollHeight;
   }, [log.length]);
 
   const onSubmit = (e: React.FormEvent) => {
@@ -27,15 +28,15 @@ export default function Console({ log, interpreterRef }: Props) {
   };
 
   return (
-    <div style={{ background: '#050505', padding: 12, borderRadius: 6, minHeight: 480, display: 'flex', flexDirection: 'column' }}>
-      <div style={{ flex: 1, overflow: 'auto', whiteSpace: 'pre-wrap', fontSize: 13 }}>
+    <div style={{ background: '#050505', padding: 12, borderRadius: 6, display: 'flex', flexDirection: 'column' }}>
+      {/* Finestra a righe fisse: 12 righe visibili, oltre appare la barra di scroll */}
+      <div ref={logRef} style={{ height: 'calc(12 * 1.45em)', overflowY: 'auto', overflowX: 'hidden', whiteSpace: 'pre-wrap', fontSize: 13, lineHeight: 1.45, paddingRight: 6 }}>
         {log.map((l, i) => {
           const isMonsterAction = /\bAPPEARS!|\bHITS YOU FOR\b|\bIS SLAIN!/.test(l);
           return (
             <div key={i} style={{ marginBottom: 2, color: isMonsterAction ? '#ffffff' : undefined, fontWeight: isMonsterAction ? 700 : undefined }}>{l}</div>
           );
         })}
-        <div ref={endRef} />
       </div>
 
       <form onSubmit={onSubmit} style={{ display: 'flex', gap: 8, marginTop: 8 }}>
