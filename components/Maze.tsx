@@ -154,8 +154,41 @@ export default function Maze({ onEvent }: { onEvent?: (msg: string) => void }) {
   const [objects, setObjects] = useState<{ pos: Pos; icon: string }[]>([]);
   const exit = useMemo<Pos>(() => ({ x: GW - 2, y: GH - 2 }), []);
   const viewRef = useRef<HTMLDivElement | null>(null);
+  const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const [view, setView] = useState<Pos>({ x: 0, y: 0 });
   const CELL = 28;
+  useEffect(() => {
+    const canvas = canvasRef.current;
+    if (!canvas) return;
+    const ctx = canvas.getContext('2d');
+    if (!ctx) return;
+    for (let y = 0; y < GH; y++) {
+      for (let x = 0; x < GW; x++) {
+        if (grid[y][x]) {
+          ctx.fillStyle = '#991b1b';
+          ctx.fillRect(x * CELL, y * CELL, CELL, CELL);
+          ctx.fillStyle = '#7f1d1d';
+          ctx.fillRect(x * CELL, y * CELL + CELL / 2, CELL, CELL / 2);
+          ctx.strokeStyle = 'rgba(0,0,0,0.45)';
+          ctx.strokeRect(x * CELL + 0.5, y * CELL + 0.5, CELL - 1, CELL - 1);
+          ctx.beginPath();
+          ctx.moveTo(x * CELL, y * CELL + CELL / 2);
+          ctx.lineTo(x * CELL + CELL, y * CELL + CELL / 2);
+          ctx.moveTo(x * CELL + CELL / 2, y * CELL);
+          ctx.lineTo(x * CELL + CELL / 2, y * CELL + CELL / 2);
+          ctx.moveTo(x * CELL + CELL / 4, y * CELL + CELL / 2);
+          ctx.lineTo(x * CELL + CELL / 4, y * CELL + CELL);
+          ctx.moveTo(x * CELL + (CELL * 3) / 4, y * CELL + CELL / 2);
+          ctx.lineTo(x * CELL + (CELL * 3) / 4, y * CELL + CELL);
+          ctx.stroke();
+        } else {
+          ctx.fillStyle = doors.has(`${x},${y}`) ? '#451a03' : '#111827';
+          ctx.fillRect(x * CELL, y * CELL, CELL, CELL);
+        }
+      }
+    }
+  }, [grid, doors]);
+
   useEffect(() => {
     const el = viewRef.current;
     if (!el) return;
@@ -404,46 +437,30 @@ export default function Maze({ onEvent }: { onEvent?: (msg: string) => void }) {
         ];
         return <div style={{ background: '#1c1917', border: '1px solid #7f1d1d', borderRadius: 6, padding: '8px 10px', marginBottom: 8, fontSize: 13, color: '#fde68a' }}>📜 {chapters[Math.min(chapters.length - 1, level - 1)]}</div>;
       })()}
-      <div ref={viewRef} onScroll={e => {
-        const el = e.currentTarget;
-        setView({ x: Math.floor(el.scrollLeft / CELL), y: Math.floor(el.scrollTop / CELL) });
-      }} style={{ overflow: 'auto', maxHeight: 420, border: '2px solid #374151', background: '#030712' }}>
-      <div style={{ display: 'grid', gridTemplateColumns: `repeat(${GW}, ${CELL}px)`, width: GW * CELL, height: GH * CELL, position: 'relative' }}>
-        {(() => {
-          const x0 = Math.max(0, Math.min(view.x, player.x) - 4);
-          const y0 = Math.max(0, Math.min(view.y, player.y) - 4);
-          const x1 = Math.min(GW, Math.max(view.x + 60, player.x + 30));
-          const y1 = Math.min(GH, Math.max(view.y + 32, player.y + 20));
-          return grid.slice(y0, y1).map((row, ry) => row.slice(x0, x1).map((isWall, rx) => {
-          const x = x0 + rx;
-          const y = y0 + ry;
-          const isPlayer = player.x === x && player.y === y;
-          const monster = monsters.find(m => m.pos.x === x && m.pos.y === y);
-          const object = objects.find(o => o.pos.x === x && o.pos.y === y);
-          const isExit = exit.x === x && exit.y === y;
-          const isDoor = doors.has(`${x},${y}`);
-          const icon = isPlayer ? '🧙' : monster ? monster.icon : object ? object.icon : isExit ? '🏁' : isDoor ? '🚪' : '';
-          return (
-            <div key={`${x}-${y}`}
-              onClick={monster ? () => say(`${monster.icon} Razza: ${monster.name} · Livello: ${monster.mlevel} · Team: ${monster.team} · HP: ${monster.hp}${monster.undead ? ' · non morto' : ''}`) : undefined}
-              title={monster ? `${monster.name} liv. ${monster.mlevel} — ${monster.team}` : undefined}
-              style={{ cursor: monster ? 'pointer' : undefined,
-              position: 'absolute', left: x * CELL, top: y * CELL, width: CELL, height: CELL, display: 'flex', alignItems: 'center', justifyContent: 'center',
-              fontSize: 18,
-              background: isWall
-                ? 'repeating-linear-gradient(0deg, #7f1d1d 0 6px, #991b1b 6px 12px), repeating-linear-gradient(90deg, rgba(0,0,0,0.35) 0 2px, transparent 2px 14px)'
-                : isDoor ? '#451a03'
-                : isPlayer ? '#713f12' : (Math.abs(x-player.x)+Math.abs(y-player.y)===1 ? '#14532d' : '#111827'),
-              backgroundBlendMode: isWall ? 'multiply' : undefined,
-              boxShadow: isWall ? 'inset 0 0 0 1px rgba(0,0,0,0.45)' : undefined,
-              outline: (!isWall && Math.abs(x-player.x)+Math.abs(y-player.y)===1) ? '2px solid #22c55e' : undefined,
-              outlineOffset: -2,
-              boxSizing: 'border-box',
-            }}>{isPlayer ? <span className="telengard-player">{icon}</span> : icon}</div>
-          );
-        }));
-        })()}
-      </div>
+      <div ref={viewRef} style={{ overflow: 'auto', maxHeight: 420, border: '2px solid #374151', background: '#030712' }}>
+        <div style={{ position: 'relative', width: GW * CELL, height: GH * CELL }}>
+          <canvas ref={canvasRef} width={GW * CELL} height={GH * CELL} style={{ position: 'absolute', left: 0, top: 0 }} />
+          {[{dx:0,dy:-1},{dx:1,dy:0},{dx:0,dy:1},{dx:-1,dy:0}].filter(d => isFloor(player.x + d.dx, player.y + d.dy)).map((d, i) => (
+            <div key={`free-${i}`} style={{ position: 'absolute', left: (player.x + d.dx) * CELL, top: (player.y + d.dy) * CELL, width: CELL, height: CELL, background: 'rgba(20,83,45,0.65)', outline: '2px solid #22c55e', outlineOffset: -2, boxSizing: 'border-box' }} />
+          ))}
+          {Array.from(doors).map(key => {
+            const [x, y] = key.split(',').map(Number);
+            return <div key={`door-${key}`} style={{ position: 'absolute', left: x * CELL, top: y * CELL, width: CELL, height: CELL, display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: 18 }}>🚪</div>;
+          })}
+          <div style={{ position: 'absolute', left: exit.x * CELL, top: exit.y * CELL, width: CELL, height: CELL, display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: 18 }}>🏁</div>
+          {objects.map((o, i) => (
+            <div key={`obj-${i}`} style={{ position: 'absolute', left: o.pos.x * CELL, top: o.pos.y * CELL, width: CELL, height: CELL, display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: 18 }}>{o.icon}</div>
+          ))}
+          {monsters.map((m, i) => (
+            <div key={`mon-${i}`}
+              onClick={() => say(`${m.icon} Razza: ${m.name} · Livello: ${m.mlevel} · Team: ${m.team} · HP: ${m.hp}${m.undead ? ' · non morto' : ''}`)}
+              title={`${m.name} liv. ${m.mlevel} — ${m.team}`}
+              style={{ position: 'absolute', left: m.pos.x * CELL, top: m.pos.y * CELL, width: CELL, height: CELL, display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: 18, cursor: 'pointer' }}>{m.icon}</div>
+          ))}
+          <div style={{ position: 'absolute', left: player.x * CELL, top: player.y * CELL, width: CELL, height: CELL, display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: 18, background: 'rgba(113,63,18,0.8)' }}>
+            <span className="telengard-player">🧙</span>
+          </div>
+        </div>
       </div>
 
       <div style={{ marginTop: 10, minHeight: 22, color: '#fde68a' }}>{message}</div>
