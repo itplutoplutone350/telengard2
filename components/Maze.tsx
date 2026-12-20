@@ -62,6 +62,8 @@ export default function Maze({ onEvent }: { onEvent?: (msg: string) => void }) {
   const [message, setMessage] = useState('Esplora il labirinto: frecce, WASD o pulsanti per muoverti.');
   const [monsters, setMonsters] = useState<{ pos: Pos; icon: string; hp: number }[]>([]);
   const [objects, setObjects] = useState<{ pos: Pos; icon: string }[]>([]);
+  const [potions, setPotions] = useState(1);
+  const [defending, setDefending] = useState(false);
   const exit = useMemo<Pos>(() => ({ x: W - 1, y: H - 1 }), []);
 
   const setup = useCallback(() => {
@@ -83,6 +85,52 @@ export default function Maze({ onEvent }: { onEvent?: (msg: string) => void }) {
   useEffect(() => { setup(); }, [setup]);
 
   const say = (msg: string) => { setMessage(msg); onEvent?.(msg); };
+
+  const moveMonsters = useCallback((playerPos: Pos) => {
+    setMonsters(ms => ms.map(m => {
+      if (Math.random() < 0.45) return m;
+      const dirs = [{dx:0,dy:-1,wall:0},{dx:1,dy:0,wall:1},{dx:0,dy:1,wall:2},{dx:-1,dy:0,wall:3}]
+        .filter(d => !maze[m.pos.y][m.pos.x].walls[d.wall]);
+      if (!dirs.length) return m;
+      const d = dirs[Math.floor(Math.random()*dirs.length)];
+      const next = { x: m.pos.x + d.dx, y: m.pos.y + d.dy };
+      if (next.x === playerPos.x && next.y === playerPos.y) return m;
+      if (ms.some(o => o !== m && o.pos.x === next.x && o.pos.y === next.y)) return m;
+      return { ...m, pos: next };
+    }));
+  }, [maze]);
+
+  const attack = useCallback(() => {
+    const adjacent = monsters.find(m => Math.abs(m.pos.x-player.x)+Math.abs(m.pos.y-player.y) === 1);
+    if (!adjacent) { say('⚔️ Nessun mostro adiacente da attaccare. Avvicinati prima.'); return; }
+    const dmg = 4 + Math.floor(Math.random()*6);
+    const counter = defending ? Math.floor(Math.random()*2) : 1 + Math.floor(Math.random()*4);
+    setDefending(false);
+    setHp(h => Math.max(0, h-counter));
+    if (adjacent.hp - dmg <= 0) {
+      const loot = 10 + Math.floor(Math.random()*40);
+      setGold(g=>g+loot);
+      setMonsters(ms=>ms.filter(m=>m!==adjacent));
+      say(`⚔️ ${adjacent.icon} ucciso con attacco! +${loot} oro, subiti ${counter} danni.`);
+    } else {
+      setMonsters(ms=>ms.map(m=>m===adjacent?{...m,hp:m.hp-dmg}:m));
+      say(`⚔️ Attacchi ${adjacent.icon} per ${dmg} (HP mostro ${adjacent.hp-dmg}). Contrattacco: ${counter} danni.`);
+    }
+    moveMonsters(player);
+  }, [monsters, player, defending, moveMonsters]);
+
+  const defend = () => { setDefending(true); say('🛡️ Ti metti in difesa: il prossimo contrattacco farà meno danni.'); moveMonsters(player); };
+  const drinkPotion = () => {
+    if (potions<=0) { say('🧪 Nessuna pozione rimasta.'); return; }
+    setPotions(p=>p-1); setHp(h=>h+10); say('🧪 Bevi una pozione: +10 HP.');
+  };
+  const flee = () => {
+    const dirs=[{dx:0,dy:-1,wall:0},{dx:1,dy:0,wall:1},{dx:0,dy:1,wall:2},{dx:-1,dy:0,wall:3}].filter(d=>!maze[player.y][player.x].walls[d.wall]);
+    if(!dirs.length){say('🏃 Nessuna via di fuga!');return;}
+    const d=dirs[Math.floor(Math.random()*dirs.length)];
+    say('🏃 Fuggi in una direzione a caso!');
+    move(d.dx,d.dy,d.wall);
+  };
 
   const move = useCallback((dx: number, dy: number, wall: number) => {
     setPlayer(prev => {
@@ -112,7 +160,7 @@ export default function Maze({ onEvent }: { onEvent?: (msg: string) => void }) {
       if (object) {
         setObjects(os => os.filter(o => o !== object));
         if (object.icon === '💰') { const g = 20 + Math.floor(Math.random() * 60); setGold(v => v + g); say(`💰 Tesoro trovato: +${g} oro!`); }
-        else if (object.icon === '🧪') { setHp(h => h + 8); say('🧪 Pozione: +8 HP.'); }
+        else if (object.icon === '🧪') { setPotions(p=>p+1); say('🧪 Pozione raccolta! Usala con il pulsante Pozione o tasto E.'); }
         else say(`${object.icon} Oggetto raccolto!`);
         return next;
       }
@@ -125,10 +173,11 @@ export default function Maze({ onEvent }: { onEvent?: (msg: string) => void }) {
         return { x: 0, y: 0 };
       }
 
-      say(`Ti muovi a (${next.x + 1}, ${next.y + 1}).`);
+      say(`Ti muovi a (${next.x + 1}, ${next.y + 1}). I mostri si muovono…`);
+      setTimeout(() => moveMonsters(next), 0);
       return next;
     });
-  }, [maze, monsters, objects, exit]);
+  }, [maze, monsters, objects, exit, moveMonsters]);
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
@@ -139,18 +188,23 @@ export default function Maze({ onEvent }: { onEvent?: (msg: string) => void }) {
       else if (k === 'arrowright' || k === 'd') { e.preventDefault(); move(1, 0, 1); }
       else if (k === 'arrowdown' || k === 's') { e.preventDefault(); move(0, 1, 2); }
       else if (k === 'arrowleft' || k === 'a') { e.preventDefault(); move(-1, 0, 3); }
+      else if (k === 'f' || k === ' ') { e.preventDefault(); attack(); }
+      else if (k === 'q') defend();
+      else if (k === 'e') drinkPotion();
+      else if (k === 'r') flee();
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, [move]);
+  }, [move, attack]);
 
   const btn: React.CSSProperties = { padding: '10px 14px', borderRadius: 8, border: '1px solid #444', background: '#1f2937', color: '#fff', fontSize: 18, cursor: 'pointer', minWidth: 52 };
 
   return (
     <div style={{ background: '#111827', padding: 12, borderRadius: 8, marginBottom: 16 }}>
       <div style={{ display: 'flex', justifyContent: 'space-between', flexWrap: 'wrap', gap: 8, marginBottom: 8 }}>
+        <style>{`@keyframes telengard-blink { 0%,100% { opacity: 1; transform: scale(1.15); } 50% { opacity: 0.15; transform: scale(0.9); } } .telengard-player { animation: telengard-blink 0.8s steps(1) infinite; display:inline-block; }`}</style>
         <strong>🗺️ Labirinto — Livello {level}</strong>
-        <span>❤️ HP {hp} · 💰 Oro {gold}</span>
+        <span>❤️ HP {hp} · 💰 Oro {gold} · 🧪 Pozioni {potions}{defending ? ' · 🛡️ in difesa' : ''}</span>
         <button onClick={() => { setSeed(s => s + 1); setHp(20); say('Nuovo labirinto generato.'); }} style={{ ...btn, fontSize: 13, padding: '6px 10px' }}>🎲 Nuovo labirinto</button>
       </div>
 
@@ -171,13 +225,19 @@ export default function Maze({ onEvent }: { onEvent?: (msg: string) => void }) {
               borderBottom: cell.walls[2] ? '2px solid #6b7280' : '2px solid transparent',
               borderLeft: cell.walls[3] ? '2px solid #6b7280' : '2px solid transparent',
               boxSizing: 'border-box',
-            }}>{icon}</div>
+            }}>{isPlayer ? <span className="telengard-player">{icon}</span> : icon}</div>
           );
         }))}
       </div>
 
       <div style={{ marginTop: 10, minHeight: 22, color: '#fde68a' }}>{message}</div>
 
+      <div style={{ display: 'flex', gap: 6, justifyContent: 'center', flexWrap: 'wrap', marginTop: 8 }}>
+        <button style={{...btn, fontSize: 14}} onClick={attack}>⚔️ Attacca (F)</button>
+        <button style={{...btn, fontSize: 14}} onClick={defend}>🛡️ Difendi (Q)</button>
+        <button style={{...btn, fontSize: 14}} onClick={drinkPotion}>🧪 Pozione (E)</button>
+        <button style={{...btn, fontSize: 14}} onClick={flee}>🏃 Fuggi (R)</button>
+      </div>
       <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 56px)', gap: 6, justifyContent: 'center', marginTop: 8 }}>
         <span />
         <button style={btn} onClick={() => move(0, -1, 0)} aria-label="Nord">⬆️</button>
@@ -187,7 +247,7 @@ export default function Maze({ onEvent }: { onEvent?: (msg: string) => void }) {
         <button style={btn} onClick={() => move(1, 0, 1)} aria-label="Est">➡️</button>
       </div>
       <div style={{ textAlign: 'center', fontSize: 12, color: '#9ca3af', marginTop: 6 }}>
-        Comandi: frecce / WASD / pulsanti · 🧙 tu · mostri da combattere · oggetti da raccogliere · 🚪 uscita
+        Movimento: frecce / WASD / pulsanti · ⚔️ Attacca F · 🛡️ Difendi Q · 🧪 Pozione E · 🏃 Fuggi R · a ogni tua mossa i mostri si muovono
       </div>
     </div>
   );
