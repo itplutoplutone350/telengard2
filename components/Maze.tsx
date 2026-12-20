@@ -175,7 +175,9 @@ export default function Maze({ onEvent, focusTeam }: { onEvent?: (msg: string, c
     const roll = () => 3 + Math.floor(Math.random() * 16);
     return { str: roll(), int: roll(), wis: roll(), con: roll(), dex: roll(), cha: roll() };
   });
-  const [objects, setObjects] = useState<{ pos: Pos; icon: string }[]>([]);
+  const [objects, setObjects] = useState<{ pos: Pos; icon: string; value?: number }[]>([]);
+  const objectsRef = useRef<{ pos: Pos; icon: string; value?: number }[]>([]);
+  const wealthRef = useRef(new Map<string, number>()); // ricchezza conquistata per team
   const exit = useMemo<Pos>(() => ({ x: GW - 2, y: GH - 2 }), []);
   const viewRef = useRef<HTMLDivElement | null>(null);
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
@@ -319,8 +321,19 @@ export default function Maze({ onEvent, focusTeam }: { onEvent?: (msg: string, c
   // Nuovo livello: oggetti sparsi, NESSUN mostro garantito.
   useEffect(() => {
     const taken: Pos[] = [{ x: 1, y: 1 }, exit];
-    const os = OBJECTS.map(icon => { const pos = randomFloor(taken); taken.push(pos); return { pos, icon }; });
+    const os: { pos: Pos; icon: string; value?: number }[] = OBJECTS.map(icon => { const pos = randomFloor(taken); taken.push(pos); return { pos, icon }; });
+    // Oro e tesori sparsi nel labirinto: mucchi d'oro e gemme da conquistare
+    for (let i = 0; i < 90; i++) {
+      const pos = randomFloor(taken); taken.push(pos);
+      os.push({ pos, icon: '💰', value: 10 + Math.floor(Math.random() * 40) });
+    }
+    for (let i = 0; i < 25; i++) {
+      const pos = randomFloor(taken); taken.push(pos);
+      os.push({ pos, icon: '💎', value: 50 + Math.floor(Math.random() * 100) });
+    }
+    objectsRef.current = os;
     setObjects(os);
+    wealthRef.current = new Map();
     // Gruppi di mostri per tipo, ognuno con la sua zona da presidiare
     const groups: Monster[] = [];
     // Un gruppo per ogni razza Telengard + gruppi extra (anche stessa razza) finché c'è spazio
@@ -471,20 +484,41 @@ export default function Maze({ onEvent, focusTeam }: { onEvent?: (msg: string, c
           if (ms.some(o => o !== m && o.hp > 0 && o.pos.x === pos.x && o.pos.y === pos.y)) continue;
           m.pos = pos;
         }
+        // Conquista di ricchezza: chi passa su oro/gemme lo porta al suo team
+        {
+          const remaining: typeof objectsRef.current = [];
+          for (const o of objectsRef.current) {
+            const collector = o.value ? ms.find(m => m.hp > 0 && m.pos.x === o.pos.x && m.pos.y === o.pos.y) : undefined;
+            if (collector && o.value) {
+              wealthRef.current.set(collector.team, (wealthRef.current.get(collector.team) ?? 0) + o.value);
+              if (o.value >= 50) events.push(`💎 [[${collector.team}]] conquista una gemma da ${o.value} oro! Ricchezza del team: ${wealthRef.current.get(collector.team)}.`);
+            } else remaining.push(o);
+          }
+          if (remaining.length !== objectsRef.current.length) { objectsRef.current = remaining; setObjects(remaining); }
+        }
         ms = ms.filter(m => m.hp > 0);
         if (turn % 5 === 0) {
           const byTeam = new Map<string, Monster[]>();
           for (const m of ms) byTeam.set(m.team, [...(byTeam.get(m.team) ?? []), m]);
           for (const [team, members] of Array.from(byTeam.entries())) {
             const guardians = members.filter(m => Math.abs(m.pos.x - m.home.x) + Math.abs(m.pos.y - m.home.y) <= 6);
-            if (guardians.length >= 2 && members.length < 9 && !fleeing.has(team)) {
+            if (guardians.length >= 2 && !fleeing.has(team)) {
+              // Più ricchezza conquistata = più nascite, nessun limite massimo
+              const wealth = wealthRef.current.get(team) ?? 0;
+              const newborns = 1 + Math.floor(wealth / 80);
               const parent = guardians[0];
-              const spots = [{dx:0,dy:-1},{dx:1,dy:0},{dx:0,dy:1},{dx:-1,dy:0}]
-                .map(d => ({ x: parent.home.x + d.dx, y: parent.home.y + d.dy }))
-                .filter(s => isFloor(s.x, s.y) && !ms.some(o => o.pos.x === s.x && o.pos.y === s.y));
-              if (spots.length) {
+              let born = 0;
+              for (let n = 0; n < newborns; n++) {
+                const spots = [{dx:0,dy:-1},{dx:1,dy:0},{dx:0,dy:1},{dx:-1,dy:0},{dx:1,dy:1},{dx:-1,dy:-1},{dx:1,dy:-1},{dx:-1,dy:1}]
+                  .map(d => ({ x: parent.home.x + d.dx, y: parent.home.y + d.dy }))
+                  .filter(s => isFloor(s.x, s.y) && !ms.some(o => o.pos.x === s.x && o.pos.y === s.y));
+                if (!spots.length) break;
                 ms.push({ ...parent, pos: spots[0], hp: Math.max(2, Math.round(parent.hp * 0.7)) });
-                births.push(team);
+                born++;
+              }
+              if (born) {
+                wealthRef.current.set(team, Math.max(0, wealth - (born - 1) * 80));
+                births.push(born > 1 ? `${team} (+${born}, ricchezza ${wealth})` : team);
               }
             }
           }
@@ -519,7 +553,7 @@ export default function Maze({ onEvent, focusTeam }: { onEvent?: (msg: string, c
           const struggling = standings.filter(s => s.count <= 2 || s.avgHp < 5).slice(-2);
           const lines: string[] = [];
           lines.push(`📜 Cronaca del dungeon — Era ${eraRef.current}. Nel labirinto vivono ${ms.length} mostri in ${standings.length} team, e le zone colorate raccontano chi comanda.`);
-          lines.push(`A prevalere sono ${top.icon} [[${top.team}]]: ${top.count} ${top.race} tengono la zona più forte del dungeon${second ? `, seguiti da ${second.icon} [[${second.team}]] (${second.count} individui)` : ''}. Chi attraversa i loro territori lo fa a proprio rischio.`);
+          lines.push(`A prevalere sono ${top.icon} [[${top.team}]] (ricchezza conquistata: ${wealthRef.current.get(top.team) ?? 0} oro): ${top.count} ${top.race} tengono la zona più forte del dungeon${second ? `, seguiti da ${second.icon} [[${second.team}]] (${second.count} individui)` : ''}. Chi attraversa i loro territori lo fa a proprio rischio.`);
           if (rising) lines.push(`In ascesa ${rising.icon} [[${rising.team}]]: nascite e vittorie ne hanno accresciuto la forza, e gli esploratori spingono i confini sempre più lontano dalla base.`);
           if (falling) lines.push(`In declino ${falling.icon} [[${falling.team}]]: le perdite si fanno sentire e la zona si restringe; se i nemici premono ancora, potrebbe essere costretto a fuggire.`);
           if (struggling.length) lines.push(`In difficoltà ${struggling.map(s => `${s.icon} [[${s.team}]] (${s.count} rimasti)`).join(' e ')}: pochi, feriti, aggrappati alla loro zona.`);
@@ -562,10 +596,14 @@ export default function Maze({ onEvent, focusTeam }: { onEvent?: (msg: string, c
           // presidiano la zona intorno a te, nasce un nuovo individuo (max 9 in tutto).
           if (turn % 5 === 0) {
             const guardians = next.filter(c => Math.abs(c.pos.x - playerRef.current.x) + Math.abs(c.pos.y - playerRef.current.y) <= 6);
-            if (guardians.length >= 2 && next.length + 1 < 9) {
+            if (guardians.length >= 2) {
               const icons = ['🛡️', '🏹', '🗡️', '🔮', '⛏️'];
-              next.push({ pos: playerRef.current, hp: 12 + charLevelRef.current * 2, icon: icons[next.length % icons.length] });
-              say(`🐣 La [[${PLAYER_TEAM}]] si riproduce: un nuovo compagno si unisce, ora siete ${next.length + 1} in tutto.`);
+              const newborns = 1 + Math.floor(goldRef.current / 80);
+              for (let n = 0; n < newborns; n++) {
+                next.push({ pos: playerRef.current, hp: 12 + charLevelRef.current * 2, icon: icons[next.length % icons.length] });
+              }
+              if (newborns > 1) { goldRef.current -= (newborns - 1) * 80; setGold(g => Math.max(0, g - (newborns - 1) * 80)); }
+              say(`🐣 La [[${PLAYER_TEAM}]] si riproduce: ${newborns} nuovo/i compagno/i, ora siete ${next.length + 1} in tutto.`);
             } else if (next.length === 0) {
               next.push({ pos: playerRef.current, hp: 14, icon: '🛡️' });
               say(`👥 Un avventuriero solitario si unisce alla [[${PLAYER_TEAM}]].`);
@@ -628,8 +666,8 @@ export default function Maze({ onEvent, focusTeam }: { onEvent?: (msg: string, c
 
     const object = objects.find(o => o.pos.x === next.x && o.pos.y === next.y);
     if (object) {
-      setObjects(os => os.filter(o => o !== object));
-      if (object.icon === '💰') { const g = 20 + Math.floor(Math.random() * 60); setGold(v => v + g); say(`💰 Tesoro trovato: +${g} oro!`); }
+      objectsRef.current = objectsRef.current.filter(o => o !== object); setObjects(objectsRef.current);
+      if (object.icon === '💰' || object.icon === '💎') { const g = object.value ?? 30; setGold(v => v + g); goldRef.current += g; say(`${object.icon} Tesoro conquistato: +${g} oro! La ricchezza fa crescere la Compagnia.`); }
       else if (object.icon === '🧪') { setPotions(p => p + 1); say('🧪 Pozione raccolta! Usala con Pozione (E).'); }
       else say(`${object.icon} Oggetto raccolto!`);
     } else if (next.x === exit.x && next.y === exit.y) {
