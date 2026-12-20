@@ -489,22 +489,20 @@ export default function Maze({ onEvent, focusTeam }: { onEvent?: (msg: string, c
           }
           // Movimento: se fuori zona rientra, altrimenti pattuglia/esplora intorno a casa
           const distHome = Math.abs(m.pos.x - m.home.x) + Math.abs(m.pos.y - m.home.y);
+          let treasureTarget: { pos: Pos } | null = null; let treasureDist = 99;
+          for (const o of objectsRef.current) {
+            if (!o.value) continue;
+            const dist = Math.abs(o.pos.x - m.pos.x) + Math.abs(o.pos.y - m.pos.y);
+            if (dist < treasureDist) { treasureDist = dist; treasureTarget = o; }
+          }
           const dirs = [{ dx: 0, dy: -1 }, { dx: 1, dy: 0 }, { dx: 0, dy: 1 }, { dx: -1, dy: 0 }]
             .filter(d => isFloor(m.pos.x + d.dx, m.pos.y + d.dy) && ((keysRef.current.get(m.team) ?? 0) > 0 || openedDoorsRef.current.has(`${m.pos.x + d.dx},${m.pos.y + d.dy}`) || !doors.has(`${m.pos.x + d.dx},${m.pos.y + d.dy}`)))
             .map(d => {
               const nx = m.pos.x + d.dx, ny = m.pos.y + d.dy;
               let score = Math.abs(nx - m.home.x) + Math.abs(ny - m.home.y);
-              // Attrazione dai tesori vicini
-              let nearestTreasure = 99;
-              for (const o of objectsRef.current) {
-                if (!o.value) continue;
-                const dist = Math.abs(o.pos.x - m.pos.x) + Math.abs(o.pos.y - m.pos.y);
-                if (dist < nearestTreasure) nearestTreasure = dist;
-              }
-              if (nearestTreasure <= 10) {
-                const target = objectsRef.current.filter(o => o.value)
-                  .sort((a, b) => (Math.abs(a.pos.x - m.pos.x) + Math.abs(a.pos.y - m.pos.y)) - (Math.abs(b.pos.x - m.pos.x) + Math.abs(b.pos.y - m.pos.y)))[0];
-                if (target) score += (Math.abs(nx - target.pos.x) + Math.abs(ny - target.pos.y)) * 1.5;
+              // Attrazione dai tesori vicini (bersaglio precalcolato una volta per mostro)
+              if (treasureTarget && treasureDist <= 10) {
+                score += (Math.abs(nx - treasureTarget.pos.x) + Math.abs(ny - treasureTarget.pos.y)) * 1.5;
               }
               // Attrazione/repulsione verso gruppi antagonisti vicini, secondo forza e paura
               const rivals = ms.filter(o => o.team !== m.team && o.hp > 0 &&
