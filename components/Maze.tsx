@@ -143,7 +143,7 @@ function teamName(): string {
   return `${TEAM_PREFIX[Math.floor(Math.random() * TEAM_PREFIX.length)]} ${TEAM_SUFFIX[Math.floor(Math.random() * TEAM_SUFFIX.length)]}`;
 }
 
-export default function Maze({ onEvent }: { onEvent?: (msg: string) => void }) {
+export default function Maze({ onEvent }: { onEvent?: (msg: string, channel?: 'info' | 'event') => void }) {
   const [seed, setSeed] = useState(0);
   const { grid, doors } = useMemo(() => generateMaze(), [seed]);
   const [player, setPlayer] = useState<Pos>({ x: 1, y: 1 });
@@ -273,7 +273,7 @@ export default function Maze({ onEvent }: { onEvent?: (msg: string) => void }) {
     const x = camX + Math.floor(((e.clientX - rect.left) / rect.width) * VIEW_W);
     const y = camY + Math.floor(((e.clientY - rect.top) / rect.height) * VIEW_H);
     const m = monsters.find(mm => mm.pos.x === x && mm.pos.y === y);
-    if (m) say(`${m.icon} Razza: ${m.name} · Livello: ${m.mlevel} · Team: ${m.team} · HP: ${m.hp}${m.undead ? ' · non morto' : ''}`);
+    if (m) say(`${m.icon} Razza: ${m.name} · Livello: ${m.mlevel} · Team: ${m.team} · HP: ${m.hp}${m.undead ? ' · non morto' : ''}`, 'info');
   };
 
   const isFloor = useCallback((x: number, y: number) =>
@@ -317,7 +317,7 @@ export default function Maze({ onEvent }: { onEvent?: (msg: string) => void }) {
     setPlayer({ x: 1, y: 1 });
   }, [seed, exit, randomFloor, level]);
 
-  const say = (msg: string) => { setMessage(msg); onEvent?.(msg); };
+  const say = (msg: string, channel: 'info' | 'event' = 'event') => { setMessage(msg); onEvent?.(msg, channel); };
 
   // A ogni turno: i mostri si muovono a caso; con probabilità ~35% ne appare uno nuovo (max 6), nascosto finché non lo scopri.
   const monsterTurn = useCallback((playerPos: Pos, current: Monster[]) => {
@@ -529,8 +529,8 @@ export default function Maze({ onEvent }: { onEvent?: (msg: string) => void }) {
     const rows = Array.from(byTeam.entries())
       .map(([team, members]) => ({ team, race: members[0].name, icon: members[0].icon, count: members.length }))
       .sort((a, b) => b.count - a.count || a.race.localeCompare(b.race));
-    say(`📋 Team nel labirinto (${rows.length} team, ${monsters.length} mostri):`);
-    for (const r of rows) say(`${r.icon} ${r.team} — razza ${r.race}, ${r.count} individui`);
+    say(`📋 Team nel labirinto (${rows.length} team, ${monsters.length} mostri):`, 'info');
+    for (const r of rows) say(`${r.icon} ${r.team} — razza ${r.race}, ${r.count} individui`, 'info');
   }, [monsters]);
 
   const defend = () => { setDefending(true); say('🛡️ In difesa: il prossimo contrattacco farà meno danni.'); monsterTurn(player, monsters); };
