@@ -898,7 +898,7 @@ export default function Maze({ onEvent, focusTeam }: { onEvent?: (msg: string, c
           // Riproduzione come gli altri team: ogni 5 turni, se almeno 2 compagni
           // presidiano la zona intorno a te, nasce un nuovo individuo.
           if (turn % 5 === 0) {
-            const guardians = next.filter(c => Math.abs(c.pos.x - playerRef.current.x) + Math.abs(c.pos.y - playerRef.current.y) <= 6);
+            const guardians = next.filter(c => Math.abs(c.pos.x - playerRef.current.x) + Math.abs(c.pos.y - playerRef.current.y) <= 14);
             if (guardians.length >= 2) {
               // Freno demografico come gli altri team: sopra 260 mostri niente nascita gratuita
               const overcrowded = monstersRef.current.filter(m => m.hp > 0).length > 260;
