@@ -154,6 +154,7 @@ export default function Maze({ onEvent }: { onEvent?: (msg: string) => void }) {
   const [objects, setObjects] = useState<{ pos: Pos; icon: string }[]>([]);
   const exit = useMemo<Pos>(() => ({ x: GW - 2, y: GH - 2 }), []);
   const viewRef = useRef<HTMLDivElement | null>(null);
+  const [view, setView] = useState<Pos>({ x: 0, y: 0 });
   const CELL = 28;
   useEffect(() => {
     const el = viewRef.current;
@@ -403,11 +404,19 @@ export default function Maze({ onEvent }: { onEvent?: (msg: string) => void }) {
         ];
         return <div style={{ background: '#1c1917', border: '1px solid #7f1d1d', borderRadius: 6, padding: '8px 10px', marginBottom: 8, fontSize: 13, color: '#fde68a' }}>📜 {chapters[Math.min(chapters.length - 1, level - 1)]}</div>;
       })()}
-      <div ref={viewRef} style={{ overflow: 'auto', maxHeight: 420, border: '2px solid #374151', background: '#030712' }}>
+      <div ref={viewRef} onScroll={e => {
+        const el = e.currentTarget;
+        setView({ x: Math.floor(el.scrollLeft / CELL), y: Math.floor(el.scrollTop / CELL) });
+      }} style={{ overflow: 'auto', maxHeight: 420, border: '2px solid #374151', background: '#030712' }}>
       <div style={{ display: 'grid', gridTemplateColumns: `repeat(${GW}, ${CELL}px)`, width: GW * CELL, height: GH * CELL, position: 'relative' }}>
-        {grid.slice(Math.max(0, player.y - 18), Math.min(GH, player.y + 19)).map((row, ry) => row.slice(Math.max(0, player.x - 28), Math.min(GW, player.x + 29)).map((isWall, rx) => {
-          const x = Math.max(0, player.x - 28) + rx;
-          const y = Math.max(0, player.y - 18) + ry;
+        {(() => {
+          const x0 = Math.max(0, Math.min(view.x, player.x) - 4);
+          const y0 = Math.max(0, Math.min(view.y, player.y) - 4);
+          const x1 = Math.min(GW, Math.max(view.x + 60, player.x + 30));
+          const y1 = Math.min(GH, Math.max(view.y + 32, player.y + 20));
+          return grid.slice(y0, y1).map((row, ry) => row.slice(x0, x1).map((isWall, rx) => {
+          const x = x0 + rx;
+          const y = y0 + ry;
           const isPlayer = player.x === x && player.y === y;
           const monster = monsters.find(m => m.pos.x === x && m.pos.y === y);
           const object = objects.find(o => o.pos.x === x && o.pos.y === y);
@@ -432,7 +441,8 @@ export default function Maze({ onEvent }: { onEvent?: (msg: string) => void }) {
               boxSizing: 'border-box',
             }}>{isPlayer ? <span className="telengard-player">{icon}</span> : icon}</div>
           );
-        }))}
+        }));
+        })()}
       </div>
       </div>
 
