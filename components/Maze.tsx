@@ -122,6 +122,15 @@ function generateMaze(): { grid: boolean[][]; doors: Set<string> } {
     // Più porte per stanza: tutte le candidate, almeno una garantita se esiste
     for (const door of candidates) doors.add(`${door.x},${door.y}`);
   }
+  // Altre porte chiuse nei corridoi: passaggi stretti con muri ai lati opposti
+  for (let i = 0; i < 4000 && doors.size < 350; i++) {
+    const x = 1 + Math.floor(Math.random() * (GW - 2));
+    const y = 1 + Math.floor(Math.random() * (GH - 2));
+    if (grid[y][x]) continue;
+    const vertical = grid[y][x - 1] && grid[y][x + 1] && !grid[y - 1][x] && !grid[y + 1][x];
+    const horizontal = grid[y - 1][x] && grid[y + 1][x] && !grid[y][x - 1] && !grid[y][x + 1];
+    if (vertical || horizontal) doors.add(`${x},${y}`);
+  }
   return { grid, doors };
 }
 
@@ -176,6 +185,8 @@ export default function Maze({ onEvent, focusTeam }: { onEvent?: (msg: string, c
   const [objects, setObjects] = useState<{ pos: Pos; icon: string; value?: number }[]>([]);
   const objectsRef = useRef<{ pos: Pos; icon: string; value?: number }[]>([]);
   const wealthRef = useRef(new Map<string, number>()); // ricchezza conquistata per team
+  const keysRef = useRef(new Set<string>()); // team che hanno una chiave: aprono qualunque porta
+  const [playerHasKey, setPlayerHasKey] = useState(false);
   const exit = useMemo<Pos>(() => ({ x: GW - 2, y: GH - 2 }), []);
   const viewRef = useRef<HTMLDivElement | null>(null);
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
@@ -323,17 +334,23 @@ export default function Maze({ onEvent, focusTeam }: { onEvent?: (msg: string, c
     const taken: Pos[] = [{ x: 1, y: 1 }, exit];
     const os: { pos: Pos; icon: string; value?: number }[] = OBJECTS.map(icon => { const pos = randomFloor(taken); taken.push(pos); return { pos, icon }; });
     // Oro e tesori sparsi nel labirinto: mucchi d'oro e gemme da conquistare
-    for (let i = 0; i < 220; i++) {
+    for (let i = 0; i < 420; i++) {
       const pos = randomFloor(taken); taken.push(pos);
       os.push({ pos, icon: '💰', value: 10 + Math.floor(Math.random() * 40) });
     }
-    for (let i = 0; i < 70; i++) {
+    for (let i = 0; i < 140; i++) {
       const pos = randomFloor(taken); taken.push(pos);
       os.push({ pos, icon: '💎', value: 50 + Math.floor(Math.random() * 100) });
+    }
+    for (let i = 0; i < 60; i++) {
+      const pos = randomFloor(taken); taken.push(pos);
+      os.push({ pos, icon: '🗝️' });
     }
     objectsRef.current = os;
     setObjects(os);
     wealthRef.current = new Map();
+    keysRef.current = new Set();
+    setPlayerHasKey(false);
     // Gruppi di mostri per tipo, ognuno con la sua zona da presidiare
     const groups: Monster[] = [];
     // Un gruppo per ogni razza Telengard + gruppi extra (anche stessa razza) finché c'è spazio
@@ -466,7 +483,7 @@ export default function Maze({ onEvent, focusTeam }: { onEvent?: (msg: string, c
           // Movimento: se fuori zona rientra, altrimenti pattuglia/esplora intorno a casa
           const distHome = Math.abs(m.pos.x - m.home.x) + Math.abs(m.pos.y - m.home.y);
           const dirs = [{ dx: 0, dy: -1 }, { dx: 1, dy: 0 }, { dx: 0, dy: 1 }, { dx: -1, dy: 0 }]
-            .filter(d => isFloor(m.pos.x + d.dx, m.pos.y + d.dy))
+            .filter(d => isFloor(m.pos.x + d.dx, m.pos.y + d.dy) && (keysRef.current.has(m.team) || !doors.has(`${m.pos.x + d.dx},${m.pos.y + d.dy}`)))
             .map(d => ({ ...d, score: Math.abs(m.pos.x + d.dx - m.home.x) + Math.abs(m.pos.y + d.dy - m.home.y) }));
           if (!dirs.length) continue;
           let choice;
@@ -488,6 +505,13 @@ export default function Maze({ onEvent, focusTeam }: { onEvent?: (msg: string, c
         {
           const remaining: typeof objectsRef.current = [];
           for (const o of objectsRef.current) {
+            const keyCollector = o.icon === '🗝️' ? ms.find(m => m.hp > 0 && m.pos.x === o.pos.x && m.pos.y === o.pos.y) : undefined;
+            if (keyCollector && !keysRef.current.has(keyCollector.team)) {
+              keysRef.current.add(keyCollector.team);
+              events.push(`🗝️ [[${keyCollector.team}]] ha preso una chiave: ora ogni suo individuo può aprire qualunque porta.`);
+              continue;
+            }
+            if (keyCollector) continue;
             const collector = o.value ? ms.find(m => m.hp > 0 && m.pos.x === o.pos.x && m.pos.y === o.pos.y) : undefined;
             if (collector && o.value) {
               wealthRef.current.set(collector.team, (wealthRef.current.get(collector.team) ?? 0) + o.value);
@@ -611,13 +635,19 @@ export default function Maze({ onEvent, focusTeam }: { onEvent?: (msg: string, c
               const home = { x: 1, y: 1 };
               const distHome = Math.abs(c.pos.x - home.x) + Math.abs(c.pos.y - home.y);
               const dirs = [{dx:0,dy:-1},{dx:1,dy:0},{dx:0,dy:1},{dx:-1,dy:0}]
-                .filter(d => isFloor(c.pos.x + d.dx, c.pos.y + d.dy))
+                .filter(d => isFloor(c.pos.x + d.dx, c.pos.y + d.dy) && (keysRef.current.has(PLAYER_TEAM) || !doors.has(`${c.pos.x + d.dx},${c.pos.y + d.dy}`)))
                 .map(d => ({ ...d, score: Math.abs(c.pos.x + d.dx - home.x) + Math.abs(c.pos.y + d.dy - home.y) }));
               if (!dirs.length || Math.random() < 0.25) return;
               let choice;
               if (distHome > 10) { dirs.sort((a,b) => a.score - b.score); choice = dirs[0]; }
               else { const patrol = dirs.filter(d => d.score <= 10); choice = patrol.length ? patrol[Math.floor(Math.random()*patrol.length)] : dirs[0]; }
               c.pos = { x: c.pos.x + choice.dx, y: c.pos.y + choice.dy };
+              const key = objectsRef.current.find(o => o.icon === '🗝️' && o.pos.x === c.pos.x && o.pos.y === c.pos.y);
+              if (key && !keysRef.current.has(PLAYER_TEAM)) {
+                keysRef.current.add(PLAYER_TEAM); setPlayerHasKey(true);
+                objectsRef.current = objectsRef.current.filter(o => o !== key); setObjects(objectsRef.current);
+                say('🗝️ Un compagno ha preso una chiave! Ora ogni individuo della Compagnia può aprire qualunque porta.', 'info');
+              }
               const treasure = objectsRef.current.find(o => o.value && o.pos.x === c.pos.x && o.pos.y === c.pos.y);
               if (treasure?.value) {
                 const pos = randomFloor([playerRef.current, exit, ...objectsRef.current.map(o => o.pos)]);
@@ -678,6 +708,10 @@ export default function Maze({ onEvent, focusTeam }: { onEvent?: (msg: string, c
   const move = useCallback((dx: number, dy: number) => {
     const next = { x: player.x + dx, y: player.y + dy };
     if (!isFloor(next.x, next.y)) { say('🧱 Un muro blocca il passaggio.'); return; }
+    if (doors.has(`${next.x},${next.y}`) && !keysRef.current.has(PLAYER_TEAM)) {
+      say('🚪 Porta chiusa! Serve una chiave 🗝️: se un individuo della Compagnia la prende, tutti potrete aprire qualunque porta.', 'info');
+      return;
+    }
 
     const monster = monsters.find(m => m.pos.x === next.x && m.pos.y === next.y);
     if (monster) {
@@ -720,6 +754,7 @@ export default function Maze({ onEvent, focusTeam }: { onEvent?: (msg: string, c
       }
       setObjects(objectsRef.current);
       if (object.icon === '💰' || object.icon === '💎') { const g = object.value ?? 30; setGold(v => v + g); goldRef.current += g; say(`${object.icon} Tesoro conquistato: +${g} oro! La ricchezza fa crescere la Compagnia.`, 'info'); }
+      else if (object.icon === '🗝️') { keysRef.current.add(PLAYER_TEAM); setPlayerHasKey(true); say('🗝️ Chiave presa! Ora ogni individuo della Compagnia può aprire qualunque porta.', 'info'); }
       else if (object.icon === '🧪') { setPotions(p => p + 1); say('🧪 Pozione raccolta! Usala con Pozione (E).'); }
       else say(`${object.icon} Oggetto raccolto!`);
     } else if (next.x === exit.x && next.y === exit.y) {
@@ -798,7 +833,7 @@ export default function Maze({ onEvent, focusTeam }: { onEvent?: (msg: string, c
       <style>{`@keyframes telengard-blink { 0%,100% { opacity: 1; transform: scale(1.15); } 50% { opacity: 0.15; transform: scale(0.9); } } .telengard-player { animation: telengard-blink 0.8s steps(1) infinite; display:inline-block; }`}</style>
       <div style={{ display: 'flex', justifyContent: 'space-between', flexWrap: 'wrap', gap: 8, marginBottom: 8 }}>
         <strong>🗺️ Labirinto — Livello {level} <span style={{color:'#9ca3af',fontSize:11}}>(finestra scorrevole v4)</span></strong>
-        <span>❤️ HP {hp} · ⭐ Liv. {charLevel} ({xp} XP) · 💰 Oro {gold} · 🧪 {potions} · 👥 Team {companions.length + 1}{defending ? ' · 🛡️' : ''}</span>
+        <span>❤️ HP {hp} · ⭐ Liv. {charLevel} ({xp} XP) · 💰 Oro {gold} · 🧪 {potions} · 👥 Team {companions.length + 1}{playerHasKey ? ' · 🗝️' : ''}{defending ? ' · 🛡️' : ''}</span>
         <button onClick={() => { setSeed(s => s + 1); setHp(20); say('Nuovo labirinto generato.'); }} style={{ ...btn, fontSize: 13, padding: '6px 10px' }}>🎲 Nuovo labirinto</button>
       </div>
 
