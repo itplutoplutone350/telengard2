@@ -1,9 +1,9 @@
 'use client';
-import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 
 type Pos = { x: number; y: number };
-const COLS = 15;
-const ROWS = 11;
+const COLS = 25;
+const ROWS = 18;
 const GW = COLS * 2 + 1;
 const GH = ROWS * 2 + 1;
 // I 20 tipi di mostro di Telengard, in ordine di rango crescente (manuale, sez. 5.4).
@@ -34,7 +34,7 @@ const OBJECTS = ['💰', '🗝️', '🧪', '⚔️', '🛡️'];
 
 // Labirinto a caselle: true = muro, false = pavimento.
 // Grafica e movimento leggono LA STESSA casella: se vedi pavimento, ci puoi andare.
-function generateMaze(): boolean[][] {
+function generateMaze(): { grid: boolean[][]; doors: Set<string> } {
   const grid: boolean[][] = Array.from({ length: GH }, () => Array(GW).fill(true));
   const stack: Pos[] = [{ x: 0, y: 0 }];
   const visited = new Set<string>(['0,0']);
@@ -53,6 +53,16 @@ function generateMaze(): boolean[][] {
     grid[ny * 2 + 1][nx * 2 + 1] = false;
     visited.add(`${nx},${ny}`);
     stack.push({ x: nx, y: ny });
+  }
+  // Sale/stanze: rettangoli scavati nel labirinto
+  const roomCenters: Pos[] = [];
+  for (let r = 0; r < 8; r++) {
+    const rw = 5 + Math.floor(Math.random() * 6); // larghezza in caselle (dispari)
+    const rh = 5 + Math.floor(Math.random() * 5);
+    const rx = 1 + Math.floor(Math.random() * (GW - rw - 2));
+    const ry = 1 + Math.floor(Math.random() * (GH - rh - 2));
+    for (let y = ry; y < ry + rh; y++) for (let x = rx; x < rx + rw; x++) grid[y][x] = false;
+    roomCenters.push({ x: rx + Math.floor(rw / 2), y: ry + Math.floor(rh / 2) });
   }
   // Qualche apertura extra per creare giri alternativi
   for (let i = 0; i < 10; i++) {
@@ -92,12 +102,34 @@ function generateMaze(): boolean[][] {
     }
     if (!fixed) break;
   }
-  return grid;
+  // Porte: almeno una per stanza, sul perimetro dove la stanza confina con un corridoio.
+  const doors = new Set<string>();
+  for (const c of roomCenters) {
+    // cammina dal centro in 4 direzioni finché trovi il bordo della stanza
+    const candidates: Pos[] = [];
+    for (const d of dirs) {
+      let x = c.x, y = c.y;
+      while (x > 1 && x < GW - 2 && y > 1 && y < GH - 2 && !grid[y + d.dy][x + d.dx]) { x += d.dx; y += d.dy; }
+      // casella di bordo: se oltre il muro c'è pavimento, è un buon ingresso
+      const wx = x + d.dx, wy = y + d.dy, bx = x + d.dx * 2, by = y + d.dy * 2;
+      if (bx > 0 && bx < GW - 1 && by > 0 && by < GH - 1 && grid[wy][wx] && !grid[by][bx]) {
+        grid[wy][wx] = false;
+        candidates.push({ x: wx, y: wy });
+      } else if (!grid[wy][wx]) {
+        candidates.push({ x: wx, y: wy });
+      }
+    }
+    if (candidates.length) {
+      const door = candidates[Math.floor(Math.random() * candidates.length)];
+      doors.add(`${door.x},${door.y}`);
+    }
+  }
+  return { grid, doors };
 }
 
 export default function Maze({ onEvent }: { onEvent?: (msg: string) => void }) {
   const [seed, setSeed] = useState(0);
-  const grid = useMemo(() => generateMaze(), [seed]);
+  const { grid, doors } = useMemo(() => generateMaze(), [seed]);
   const [player, setPlayer] = useState<Pos>({ x: 1, y: 1 });
   const [hp, setHp] = useState(20);
   const [gold, setGold] = useState(0);
@@ -115,6 +147,13 @@ export default function Maze({ onEvent }: { onEvent?: (msg: string) => void }) {
   });
   const [objects, setObjects] = useState<{ pos: Pos; icon: string }[]>([]);
   const exit = useMemo<Pos>(() => ({ x: GW - 2, y: GH - 2 }), []);
+  const viewRef = useRef<HTMLDivElement | null>(null);
+  const CELL = 28;
+  useEffect(() => {
+    const el = viewRef.current;
+    if (!el) return;
+    el.scrollTo({ left: player.x * CELL - el.clientWidth / 2, top: player.y * CELL - el.clientHeight / 2, behavior: 'smooth' });
+  }, [player]);
 
   const isFloor = useCallback((x: number, y: number) =>
     x >= 0 && x < GW && y >= 0 && y < GH && !grid[y][x], [grid]);
@@ -221,6 +260,8 @@ export default function Maze({ onEvent }: { onEvent?: (msg: string) => void }) {
       setHp(h => h + 5);
       setSeed(s => s + 1);
       return;
+    } else if (doors.has(`${next.x},${next.y}`)) {
+      say('🚪 Apri una porta ed entri…');
     } else {
       say('Ti muovi nel labirinto…');
     }
@@ -277,24 +318,32 @@ export default function Maze({ onEvent }: { onEvent?: (msg: string) => void }) {
         <button onClick={() => { setSeed(s => s + 1); setHp(20); say('Nuovo labirinto generato.'); }} style={{ ...btn, fontSize: 13, padding: '6px 10px' }}>🎲 Nuovo labirinto</button>
       </div>
 
-      <div style={{ display: 'grid', gridTemplateColumns: `repeat(${GW}, 1fr)`, background: '#030712', border: '2px solid #374151' }}>
+      <div ref={viewRef} style={{ overflow: 'auto', maxHeight: 420, border: '2px solid #374151', background: '#030712' }}>
+      <div style={{ display: 'grid', gridTemplateColumns: `repeat(${GW}, ${CELL}px)`, width: GW * CELL }}>
         {grid.map((row, y) => row.map((isWall, x) => {
           const isPlayer = player.x === x && player.y === y;
           const monster = monsters.find(m => m.revealed && m.pos.x === x && m.pos.y === y);
           const object = objects.find(o => o.pos.x === x && o.pos.y === y);
           const isExit = exit.x === x && exit.y === y;
-          const icon = isPlayer ? '🧙' : monster ? monster.icon : object ? object.icon : isExit ? '🚪' : '';
+          const isDoor = doors.has(`${x},${y}`);
+          const icon = isPlayer ? '🧙' : monster ? monster.icon : object ? object.icon : isExit ? '🏁' : isDoor ? '🚪' : '';
           return (
             <div key={`${x}-${y}`} style={{
-              aspectRatio: '1', display: 'flex', alignItems: 'center', justifyContent: 'center',
-              fontSize: 'clamp(8px, 1.6vw, 16px)',
-              background: isWall ? '#6b7280' : isPlayer ? '#713f12' : (Math.abs(x-player.x)+Math.abs(y-player.y)===1 ? '#14532d' : '#111827'),
+              width: CELL, height: CELL, display: 'flex', alignItems: 'center', justifyContent: 'center',
+              fontSize: 18,
+              background: isWall
+                ? 'repeating-linear-gradient(0deg, #7f1d1d 0 6px, #991b1b 6px 12px), repeating-linear-gradient(90deg, rgba(0,0,0,0.35) 0 2px, transparent 2px 14px)'
+                : isDoor ? '#451a03'
+                : isPlayer ? '#713f12' : (Math.abs(x-player.x)+Math.abs(y-player.y)===1 ? '#14532d' : '#111827'),
+              backgroundBlendMode: isWall ? 'multiply' : undefined,
+              boxShadow: isWall ? 'inset 0 0 0 1px rgba(0,0,0,0.45)' : undefined,
               outline: (!isWall && Math.abs(x-player.x)+Math.abs(y-player.y)===1) ? '2px solid #22c55e' : undefined,
               outlineOffset: -2,
               boxSizing: 'border-box',
             }}>{isPlayer ? <span className="telengard-player">{icon}</span> : icon}</div>
           );
         }))}
+      </div>
       </div>
 
       <div style={{ marginTop: 10, minHeight: 22, color: '#fde68a' }}>{message}</div>
