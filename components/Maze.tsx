@@ -2,8 +2,8 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 
 type Pos = { x: number; y: number };
-const COLS = 25;
-const ROWS = 18;
+const COLS = 80;
+const ROWS = 56; // ~10 volte l'area precedente
 const GW = COLS * 2 + 1;
 const GH = ROWS * 2 + 1;
 // I 20 tipi di mostro di Telengard, in ordine di rango crescente (manuale, sez. 5.4).
@@ -56,7 +56,7 @@ function generateMaze(): { grid: boolean[][]; doors: Set<string> } {
   }
   // Sale/stanze: rettangoli scavati nel labirinto
   const roomCenters: Pos[] = [];
-  for (let r = 0; r < 8; r++) {
+  for (let r = 0; r < 45; r++) {
     const rw = 5 + Math.floor(Math.random() * 6); // larghezza in caselle (dispari)
     const rh = 5 + Math.floor(Math.random() * 5);
     const rx = 1 + Math.floor(Math.random() * (GW - rw - 2));
@@ -65,7 +65,7 @@ function generateMaze(): { grid: boolean[][]; doors: Set<string> } {
     roomCenters.push({ x: rx + Math.floor(rw / 2), y: ry + Math.floor(rh / 2) });
   }
   // Qualche apertura extra per creare giri alternativi
-  for (let i = 0; i < 10; i++) {
+  for (let i = 0; i < 80; i++) {
     const x = 1 + Math.floor(Math.random() * (GW - 2));
     const y = 1 + Math.floor(Math.random() * (GH - 2));
     if ((x % 2 === 0) !== (y % 2 === 0)) grid[y][x] = false;
@@ -172,11 +172,10 @@ export default function Maze({ onEvent }: { onEvent?: (msg: string) => void }) {
     setObjects(os);
     // Gruppi di mostri per tipo, ognuno con la sua zona da presidiare
     const groups: Monster[] = [];
-    const usedTypes = new Set<number>();
-    for (let g = 0; g < 4; g++) {
-      let rank = 1 + Math.floor(Math.pow(Math.random(), 1.4) * Math.min(20, 5 + level * 3));
-      if (usedTypes.has(rank)) rank = Math.min(20, rank + 1);
-      usedTypes.add(rank);
+    // Un gruppo per ogni razza Telengard + gruppi extra (anche stessa razza) finché c'è spazio
+    const groupRanks: number[] = Array.from({ length: 20 }, (_, i) => i + 1);
+    for (let extra = 0; extra < 14; extra++) groupRanks.push(1 + Math.floor(Math.random() * 20));
+    for (const rank of groupRanks) {
       const type = MONSTER_TYPES[rank - 1];
       const home = randomFloor([...taken, ...groups.map(m => m.home)]);
       const size = 3 + Math.floor(Math.random() * 3);
@@ -397,8 +396,10 @@ export default function Maze({ onEvent }: { onEvent?: (msg: string) => void }) {
         return <div style={{ background: '#1c1917', border: '1px solid #7f1d1d', borderRadius: 6, padding: '8px 10px', marginBottom: 8, fontSize: 13, color: '#fde68a' }}>📜 {chapters[Math.min(chapters.length - 1, level - 1)]}</div>;
       })()}
       <div ref={viewRef} style={{ overflow: 'auto', maxHeight: 420, border: '2px solid #374151', background: '#030712' }}>
-      <div style={{ display: 'grid', gridTemplateColumns: `repeat(${GW}, ${CELL}px)`, width: GW * CELL }}>
-        {grid.map((row, y) => row.map((isWall, x) => {
+      <div style={{ display: 'grid', gridTemplateColumns: `repeat(${GW}, ${CELL}px)`, width: GW * CELL, height: GH * CELL, position: 'relative' }}>
+        {grid.slice(Math.max(0, player.y - 18), Math.min(GH, player.y + 19)).map((row, ry) => row.slice(Math.max(0, player.x - 28), Math.min(GW, player.x + 29)).map((isWall, rx) => {
+          const x = Math.max(0, player.x - 28) + rx;
+          const y = Math.max(0, player.y - 18) + ry;
           const isPlayer = player.x === x && player.y === y;
           const monster = monsters.find(m => m.pos.x === x && m.pos.y === y);
           const object = objects.find(o => o.pos.x === x && o.pos.y === y);
@@ -407,7 +408,7 @@ export default function Maze({ onEvent }: { onEvent?: (msg: string) => void }) {
           const icon = isPlayer ? '🧙' : monster ? monster.icon : object ? object.icon : isExit ? '🏁' : isDoor ? '🚪' : '';
           return (
             <div key={`${x}-${y}`} style={{
-              width: CELL, height: CELL, display: 'flex', alignItems: 'center', justifyContent: 'center',
+              position: 'absolute', left: x * CELL, top: y * CELL, width: CELL, height: CELL, display: 'flex', alignItems: 'center', justifyContent: 'center',
               fontSize: 18,
               background: isWall
                 ? 'repeating-linear-gradient(0deg, #7f1d1d 0 6px, #991b1b 6px 12px), repeating-linear-gradient(90deg, rgba(0,0,0,0.35) 0 2px, transparent 2px 14px)'
