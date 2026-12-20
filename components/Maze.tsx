@@ -217,6 +217,20 @@ export default function Maze({ onEvent, focusTeam }: { onEvent?: (msg: string, c
     setPan({ x: member.home.x - player.x, y: member.home.y - player.y });
     say(`🎯 Mappa focalizzata su ${member.icon} ${member.team}: zona intorno alla loro base (${member.home.x}, ${member.home.y}). Muoviti per ricentrare su di te.`, 'info');
   }, [focusTeam]);
+  // Zoom con Ctrl+rotella: listener non-passivo, perché onWheel di React è
+  // passivo e preventDefault viene ignorato (zoomava la pagina, non la mappa).
+  // Ora che i tasti zoom non ci sono più, è l'unica via da desktop col mouse.
+  useEffect(() => {
+    const canvas = canvasRef.current;
+    if (!canvas) return;
+    const onWheel = (e: WheelEvent) => {
+      if (!e.ctrlKey) return;
+      e.preventDefault();
+      setZoom(z => Math.max(0.5, Math.min(2.5, z * (e.deltaY < 0 ? 1.1 : 0.9))));
+    };
+    canvas.addEventListener('wheel', onWheel, { passive: false });
+    return () => canvas.removeEventListener('wheel', onWheel);
+  }, []);
   useEffect(() => {
     const id = setInterval(() => setBlink(b => !b), 450);
     return () => clearInterval(id);
@@ -557,7 +571,9 @@ export default function Maze({ onEvent, focusTeam }: { onEvent?: (msg: string, c
         if (ms.filter(m => m.hp > 0).length > 260) {
           const treasures = objectsRef.current.filter(o => o.value);
           if (treasures.length > 120) {
-            const keep = new Set(treasures.slice(0, 120));
+            // Taglio sparso sulla mappa, non i primi 120 dell'elenco (che
+            // lasciava intere zone senza vene e altre intatte).
+            const keep = new Set([...treasures].sort(() => Math.random() - 0.5).slice(0, 120));
             objectsRef.current = objectsRef.current.filter(o => !o.value || keep.has(o));
             setObjects([...objectsRef.current]);
             events.push(`⚖️ La popolazione del dungeon è cresciuta troppo (${ms.filter(m => m.hp > 0).length} mostri): le vene d'oro si assottigliano, la riproduzione rallenta.`);
@@ -583,7 +599,12 @@ export default function Maze({ onEvent, focusTeam }: { onEvent?: (msg: string, c
             if (guardians.length >= 2 && !fleeing.has(team)) {
               // Più ricchezza conquistata = più nascite, nessun limite massimo
               const wealth = wealthRef.current.get(team) ?? 0;
-              const newborns = 1 + Math.floor(wealth / 80);
+              // Freno demografico vero: sopra ~260 mostri niente nascita
+              // gratuita, si nasce solo spendendo ricchezza (80 oro a testa).
+              // Senza questo, ridurre i tesori non rallentava nulla: ogni
+              // team faceva comunque +1 gratis ogni 5 turni, senza tetto.
+              const overpopulated = ms.length > 260;
+              const newborns = overpopulated ? Math.floor(wealth / 80) : 1 + Math.floor(wealth / 80);
               const parent = guardians[0];
               let born = 0;
               const occupied = new Set(ms.map(o => `${o.pos.x},${o.pos.y}`));
@@ -605,7 +626,7 @@ export default function Maze({ onEvent, focusTeam }: { onEvent?: (msg: string, c
                 born++;
               }
               if (born) {
-                wealthRef.current.set(team, Math.max(0, wealth - (born - 1) * 80));
+                wealthRef.current.set(team, Math.max(0, wealth - (overpopulated ? born : born - 1) * 80));
                 births.push(born > 1 ? `${team} (+${born}, ricchezza ${wealth})` : team);
               }
             }
@@ -719,9 +740,12 @@ export default function Maze({ onEvent, focusTeam }: { onEvent?: (msg: string, c
               }
               const treasure = objectsRef.current.find(o => o.value && o.pos.x === c.pos.x && o.pos.y === c.pos.y);
               if (treasure?.value) {
-                const pos = randomFloor([playerRef.current, exit, ...objectsRef.current.map(o => o.pos)]);
-                objectsRef.current = [...objectsRef.current.filter(o => o !== treasure),
-                  { pos, icon: treasure.icon, value: treasure.icon === '💎' ? 50 + Math.floor(Math.random() * 100) : 10 + Math.floor(Math.random() * 40) }];
+                // Ricambio solo se la popolazione non è oltre il freno,
+                // come per i team mostri: altrimenti le vene non si assottigliano mai.
+                const respawn = ms.length <= 260
+                  ? [{ pos: randomFloor([playerRef.current, exit, ...objectsRef.current.map(o => o.pos)]), icon: treasure.icon, value: treasure.icon === '💎' ? 50 + Math.floor(Math.random() * 100) : 10 + Math.floor(Math.random() * 40) }]
+                  : [];
+                objectsRef.current = [...objectsRef.current.filter(o => o !== treasure), ...respawn];
                 setObjects(objectsRef.current);
                 goldRef.current += treasure.value;
                 setGold(g => g + treasure.value!);
@@ -733,18 +757,8 @@ export default function Maze({ onEvent, focusTeam }: { onEvent?: (msg: string, c
           if (fallen.length) say(`💀 ${fallen.length} compagno/i della [[${PLAYER_TEAM}]] è caduto in battaglia.`, 'info', true);
           next = next.filter(c => c.hp > 0);
           // Riproduzione come gli altri team: ogni 5 turni, se almeno 2 compagni
-          // presidiano la zona intorno a te, nasce un nuovo individuo (max 9 in tutto).
-          // Se i mostri crescono troppo, riduci i tesori in mappa: meno ricchezza, riproduzione più lenta
-        if (ms.filter(m => m.hp > 0).length > 260) {
-          const treasures = objectsRef.current.filter(o => o.value);
-          if (treasures.length > 120) {
-            const keep = new Set(treasures.slice(0, 120));
-            objectsRef.current = objectsRef.current.filter(o => !o.value || keep.has(o));
-            setObjects([...objectsRef.current]);
-            events.push(`⚖️ La popolazione del dungeon è cresciuta troppo (${ms.filter(m => m.hp > 0).length} mostri): le vene d'oro si assottigliano, la riproduzione rallenta.`);
-          }
-        }
-        if (turn % 5 === 0) {
+          // presidiano la zona intorno a te, nasce un nuovo individuo.
+          if (turn % 5 === 0) {
             const guardians = next.filter(c => Math.abs(c.pos.x - playerRef.current.x) + Math.abs(c.pos.y - playerRef.current.y) <= 6);
             if (guardians.length >= 2) {
               const newborns = 1 + Math.floor(goldRef.current / 80);
@@ -833,7 +847,7 @@ export default function Maze({ onEvent, focusTeam }: { onEvent?: (msg: string, c
     const object = objects.find(o => o.pos.x === next.x && o.pos.y === next.y);
     if (object) {
       objectsRef.current = objectsRef.current.filter(o => o !== object);
-      if (object.value) { // nuova vena altrove, come per i team mostri
+      if (object.value && monsters.length <= 260) { // nuova vena altrove, salvo freno demografico attivo
         const pos = randomFloor([next, exit, ...objectsRef.current.map(o => o.pos)]);
         objectsRef.current = [...objectsRef.current, { pos, icon: object.icon, value: object.icon === '💎' ? 50 + Math.floor(Math.random() * 100) : 10 + Math.floor(Math.random() * 40) }];
       }
@@ -906,6 +920,8 @@ export default function Maze({ onEvent, focusTeam }: { onEvent?: (msg: string, c
       else if (k === 'e') drinkPotion();
       else if (k === 'r') flee();
       else if (k === 'l') listTeams();
+      else if (k === '+' || k === '=') setZoom(z => Math.min(2.5, z * 1.15));
+      else if (k === '-' || k === '_') setZoom(z => Math.max(0.5, z * 0.87));
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
@@ -916,12 +932,14 @@ export default function Maze({ onEvent, focusTeam }: { onEvent?: (msg: string, c
   return (
     <div style={{ background: '#111827', padding: 12, borderRadius: 8, marginBottom: 16 }}>
       <style>{`@keyframes telengard-blink { 0%,100% { opacity: 1; transform: scale(1.15); } 50% { opacity: 0.15; transform: scale(0.9); } } .telengard-player { animation: telengard-blink 0.8s steps(1) infinite; display:inline-block; }`}</style>
-      <div style={{ display: 'flex', justifyContent: 'space-between', flexWrap: 'wrap', gap: 8, marginBottom: 8 }}>
+      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 8, marginBottom: 4 }}>
         <strong>🗺️ Labirinto — Livello {level} <span style={{color:'#9ca3af',fontSize:11}}>(finestra scorrevole v4)</span></strong>
-        <span>🌍 Popolazione {monsters.length + companions.length + 1} · Team {new Set(monsters.map(m => m.team)).size + 1} · Mostri {monsters.length}</span>
-        <span>❤️ HP {hp} · ⭐ Liv. {charLevel} ({xp} XP) · 💰 Oro {gold} · 🧪 {potions} · 👥 Team {companions.length + 1}{playerKeys > 0 ? ` · 🗝️×${playerKeys}` : ''}{defending ? ' · 🛡️' : ''}</span>
         <button onClick={() => { setSeed(s => s + 1); setHp(20); say('Nuovo labirinto generato.'); }} style={{ ...btn, fontSize: 13, padding: '6px 10px' }}>🎲 Nuovo labirinto</button>
       </div>
+      {/* Statistiche del mondo SOPRA quelle del tuo team, su righe separate:
+          nella stessa riga flex si mescolavano e su schermo stretto l'ordine cambiava. */}
+      <div style={{ fontSize: 13, color: '#93c5fd', marginBottom: 2 }}>🌍 Mondo · Popolazione {monsters.length + companions.length + 1} · Team {new Set(monsters.map(m => m.team)).size + 1} · Mostri {monsters.length}</div>
+      <div style={{ fontSize: 13, marginBottom: 8 }}>👥 Compagnia {companions.length + 1} · ❤️ HP {hp} · ⭐ Liv. {charLevel} ({xp} XP) · 💰 Oro {gold} · 🧪 {potions}{playerKeys > 0 ? ` · 🗝️×${playerKeys}` : ''}{defending ? ' · 🛡️' : ''}</div>
 
       {(() => {
         const chapters = [
@@ -951,7 +969,6 @@ export default function Maze({ onEvent, focusTeam }: { onEvent?: (msg: string, c
             }
           }}
           onTouchEnd={() => { pinchRef.current = null; }}
-          onWheel={e => { if (e.ctrlKey) { e.preventDefault(); setZoom(z => Math.max(0.5, Math.min(2.5, z * (e.deltaY < 0 ? 1.1 : 0.9)))); } }}
           onPointerDown={e => { dragRef.current = { sx: e.clientX, sy: e.clientY, pan, moved: false }; }}
           onPointerMove={e => {
             const d = dragRef.current;
