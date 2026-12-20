@@ -155,45 +155,84 @@ export default function Maze({ onEvent }: { onEvent?: (msg: string) => void }) {
   const exit = useMemo<Pos>(() => ({ x: GW - 2, y: GH - 2 }), []);
   const viewRef = useRef<HTMLDivElement | null>(null);
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
-  const [view, setView] = useState<Pos>({ x: 0, y: 0 });
-  const CELL = 16;
+  const [pan, setPan] = useState<Pos>({ x: 0, y: 0 });
+  const [blink, setBlink] = useState(true);
+  const dragRef = useRef<{ sx: number; sy: number; pan: Pos; moved: boolean } | null>(null);
+  // Finestra scorrevole: si disegna SOLO la porzione visibile (41x27 caselle),
+  // mai l'intera mappa 161x113 su un'unica tela: niente sezioni nere scrollando.
+  const CELL = 18;
+  const VIEW_W = 41;
+  const VIEW_H = 27;
+  const clampCam = (v: number, max: number) => Math.max(0, Math.min(max, v));
+  const camX = clampCam(player.x - Math.floor(VIEW_W / 2) + pan.x, GW - VIEW_W);
+  const camY = clampCam(player.y - Math.floor(VIEW_H / 2) + pan.y, GH - VIEW_H);
+  useEffect(() => { setPan({ x: 0, y: 0 }); }, [player]);
+  useEffect(() => {
+    const id = setInterval(() => setBlink(b => !b), 450);
+    return () => clearInterval(id);
+  }, []);
   useEffect(() => {
     const canvas = canvasRef.current;
     if (!canvas) return;
     const ctx = canvas.getContext('2d');
     if (!ctx) return;
-    for (let y = 0; y < GH; y++) {
-      for (let x = 0; x < GW; x++) {
+    ctx.fillStyle = '#030712';
+    ctx.fillRect(0, 0, VIEW_W * CELL, VIEW_H * CELL);
+    for (let vy = 0; vy < VIEW_H; vy++) {
+      for (let vx = 0; vx < VIEW_W; vx++) {
+        const x = camX + vx, y = camY + vy;
+        const px = vx * CELL, py = vy * CELL;
         if (grid[y][x]) {
           ctx.fillStyle = '#991b1b';
-          ctx.fillRect(x * CELL, y * CELL, CELL, CELL);
+          ctx.fillRect(px, py, CELL, CELL);
           ctx.fillStyle = '#7f1d1d';
-          ctx.fillRect(x * CELL, y * CELL + CELL / 2, CELL, CELL / 2);
+          ctx.fillRect(px, py + CELL / 2, CELL, CELL / 2);
           ctx.strokeStyle = 'rgba(0,0,0,0.45)';
-          ctx.strokeRect(x * CELL + 0.5, y * CELL + 0.5, CELL - 1, CELL - 1);
+          ctx.strokeRect(px + 0.5, py + 0.5, CELL - 1, CELL - 1);
           ctx.beginPath();
-          ctx.moveTo(x * CELL, y * CELL + CELL / 2);
-          ctx.lineTo(x * CELL + CELL, y * CELL + CELL / 2);
-          ctx.moveTo(x * CELL + CELL / 2, y * CELL);
-          ctx.lineTo(x * CELL + CELL / 2, y * CELL + CELL / 2);
-          ctx.moveTo(x * CELL + CELL / 4, y * CELL + CELL / 2);
-          ctx.lineTo(x * CELL + CELL / 4, y * CELL + CELL);
-          ctx.moveTo(x * CELL + (CELL * 3) / 4, y * CELL + CELL / 2);
-          ctx.lineTo(x * CELL + (CELL * 3) / 4, y * CELL + CELL);
+          ctx.moveTo(px, py + CELL / 2); ctx.lineTo(px + CELL, py + CELL / 2);
+          ctx.moveTo(px + CELL / 2, py); ctx.lineTo(px + CELL / 2, py + CELL / 2);
+          ctx.moveTo(px + CELL / 4, py + CELL / 2); ctx.lineTo(px + CELL / 4, py + CELL);
+          ctx.moveTo(px + (CELL * 3) / 4, py + CELL / 2); ctx.lineTo(px + (CELL * 3) / 4, py + CELL);
           ctx.stroke();
         } else {
           ctx.fillStyle = doors.has(`${x},${y}`) ? '#451a03' : '#111827';
-          ctx.fillRect(x * CELL, y * CELL, CELL, CELL);
+          ctx.fillRect(px, py, CELL, CELL);
         }
       }
     }
-  }, [grid, doors, monsters, player]); // ridisegna a ogni turno: mai tela nera
+    // Passaggi liberi adiacenti evidenziati in verde
+    for (const d of [{dx:0,dy:-1},{dx:1,dy:0},{dx:0,dy:1},{dx:-1,dy:0}]) {
+      const x = player.x + d.dx, y = player.y + d.dy;
+      if (x >= 0 && x < GW && y >= 0 && y < GH && !grid[y][x]) {
+        ctx.fillStyle = 'rgba(20,83,45,0.65)';
+        ctx.fillRect((x - camX) * CELL, (y - camY) * CELL, CELL, CELL);
+        ctx.strokeStyle = '#22c55e';
+        ctx.strokeRect((x - camX) * CELL + 1, (y - camY) * CELL + 1, CELL - 2, CELL - 2);
+      }
+    }
+    ctx.font = '14px serif';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    const drawIcon = (icon: string, x: number, y: number) => {
+      if (x < camX || x >= camX + VIEW_W || y < camY || y >= camY + VIEW_H) return;
+      ctx.fillText(icon, (x - camX) * CELL + CELL / 2, (y - camY) * CELL + CELL / 2 + 1);
+    };
+    for (const key of Array.from(doors)) { const [x, y] = key.split(',').map(Number); drawIcon('🚪', x, y); }
+    drawIcon('🏁', exit.x, exit.y);
+    for (const o of objects) drawIcon(o.icon, o.pos.x, o.pos.y);
+    for (const m of monsters) drawIcon(m.icon, m.pos.x, m.pos.y);
+    if (blink) drawIcon('🧙', player.x, player.y);
+  }, [grid, doors, monsters, player, objects, exit, camX, camY, blink]);
 
-  useEffect(() => {
-    const el = viewRef.current;
-    if (!el) return;
-    el.scrollTo({ left: player.x * CELL - el.clientWidth / 2, top: player.y * CELL - el.clientHeight / 2, behavior: 'smooth' });
-  }, [player]);
+  const onCanvasClick = (e: React.MouseEvent<HTMLCanvasElement>) => {
+    if (dragRef.current?.moved) return;
+    const rect = e.currentTarget.getBoundingClientRect();
+    const x = camX + Math.floor(((e.clientX - rect.left) / rect.width) * VIEW_W);
+    const y = camY + Math.floor(((e.clientY - rect.top) / rect.height) * VIEW_H);
+    const m = monsters.find(mm => mm.pos.x === x && mm.pos.y === y);
+    if (m) say(`${m.icon} Razza: ${m.name} · Livello: ${m.mlevel} · Team: ${m.team} · HP: ${m.hp}${m.undead ? ' · non morto' : ''}`);
+  };
 
   const isFloor = useCallback((x: number, y: number) =>
     x >= 0 && x < GW && y >= 0 && y < GH && !grid[y][x], [grid]);
@@ -424,7 +463,7 @@ export default function Maze({ onEvent }: { onEvent?: (msg: string) => void }) {
     <div style={{ background: '#111827', padding: 12, borderRadius: 8, marginBottom: 16 }}>
       <style>{`@keyframes telengard-blink { 0%,100% { opacity: 1; transform: scale(1.15); } 50% { opacity: 0.15; transform: scale(0.9); } } .telengard-player { animation: telengard-blink 0.8s steps(1) infinite; display:inline-block; }`}</style>
       <div style={{ display: 'flex', justifyContent: 'space-between', flexWrap: 'wrap', gap: 8, marginBottom: 8 }}>
-        <strong>🗺️ Labirinto — Livello {level} <span style={{color:'#9ca3af',fontSize:11}}>(muri a caselle v3)</span></strong>
+        <strong>🗺️ Labirinto — Livello {level} <span style={{color:'#9ca3af',fontSize:11}}>(finestra scorrevole v4)</span></strong>
         <span>❤️ HP {hp} · ⭐ Liv. {charLevel} ({xp} XP) · 💰 Oro {gold} · 🧪 {potions}{defending ? ' · 🛡️' : ''}</span>
         <button onClick={() => { setSeed(s => s + 1); setHp(20); say('Nuovo labirinto generato.'); }} style={{ ...btn, fontSize: 13, padding: '6px 10px' }}>🎲 Nuovo labirinto</button>
       </div>
@@ -437,30 +476,22 @@ export default function Maze({ onEvent }: { onEvent?: (msg: string) => void }) {
         ];
         return <div style={{ background: '#1c1917', border: '1px solid #7f1d1d', borderRadius: 6, padding: '8px 10px', marginBottom: 8, fontSize: 13, color: '#fde68a' }}>📜 {chapters[Math.min(chapters.length - 1, level - 1)]}</div>;
       })()}
-      <div ref={viewRef} style={{ overflow: 'auto', maxHeight: 420, border: '2px solid #374151', background: '#030712' }}>
-        <div style={{ position: 'relative', width: GW * CELL, height: GH * CELL }}>
-          <canvas ref={canvasRef} width={GW * CELL} height={GH * CELL} style={{ position: 'absolute', left: 0, top: 0 }} />
-          {[{dx:0,dy:-1},{dx:1,dy:0},{dx:0,dy:1},{dx:-1,dy:0}].filter(d => isFloor(player.x + d.dx, player.y + d.dy)).map((d, i) => (
-            <div key={`free-${i}`} style={{ position: 'absolute', left: (player.x + d.dx) * CELL, top: (player.y + d.dy) * CELL, width: CELL, height: CELL, background: 'rgba(20,83,45,0.65)', outline: '2px solid #22c55e', outlineOffset: -2, boxSizing: 'border-box' }} />
-          ))}
-          {Array.from(doors).map(key => {
-            const [x, y] = key.split(',').map(Number);
-            return <div key={`door-${key}`} style={{ position: 'absolute', left: x * CELL, top: y * CELL, width: CELL, height: CELL, display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: 13 }}>🚪</div>;
-          })}
-          <div style={{ position: 'absolute', left: exit.x * CELL, top: exit.y * CELL, width: CELL, height: CELL, display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: 13 }}>🏁</div>
-          {objects.map((o, i) => (
-            <div key={`obj-${i}`} style={{ position: 'absolute', left: o.pos.x * CELL, top: o.pos.y * CELL, width: CELL, height: CELL, display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: 13 }}>{o.icon}</div>
-          ))}
-          {monsters.map((m, i) => (
-            <div key={`mon-${i}`}
-              onClick={() => say(`${m.icon} Razza: ${m.name} · Livello: ${m.mlevel} · Team: ${m.team} · HP: ${m.hp}${m.undead ? ' · non morto' : ''}`)}
-              title={`${m.name} liv. ${m.mlevel} — ${m.team}`}
-              style={{ position: 'absolute', left: m.pos.x * CELL, top: m.pos.y * CELL, width: CELL, height: CELL, display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: 13, cursor: 'pointer' }}>{m.icon}</div>
-          ))}
-          <div style={{ position: 'absolute', left: player.x * CELL, top: player.y * CELL, width: CELL, height: CELL, display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: 13, background: 'rgba(113,63,18,0.8)' }}>
-            <span className="telengard-player">🧙</span>
-          </div>
-        </div>
+      <div style={{ border: '2px solid #374151', background: '#030712', lineHeight: 0 }}>
+        <canvas ref={canvasRef} width={VIEW_W * CELL} height={VIEW_H * CELL}
+          onClick={onCanvasClick}
+          onPointerDown={e => { dragRef.current = { sx: e.clientX, sy: e.clientY, pan, moved: false }; }}
+          onPointerMove={e => {
+            const d = dragRef.current;
+            if (!d || e.buttons !== 1) return;
+            const dx = Math.round((d.sx - e.clientX) / CELL);
+            const dy = Math.round((d.sy - e.clientY) / CELL);
+            if (dx || dy) { d.moved = true; setPan({ x: d.pan.x + dx, y: d.pan.y + dy }); }
+          }}
+          onPointerUp={() => { setTimeout(() => { dragRef.current = null; }, 0); }}
+          style={{ width: '100%', height: 'auto', display: 'block', cursor: 'grab', touchAction: 'none' }} />
+      </div>
+      <div style={{ fontSize: 12, color: '#9ca3af', marginTop: 4 }}>
+        La finestra segue il personaggio; trascina sulla mappa per guardarti intorno, muoviti per ricentrare. Tocca un mostro per razza, livello e team.
       </div>
 
       <div style={{ marginTop: 10, minHeight: 22, color: '#fde68a' }}>{message}</div>
