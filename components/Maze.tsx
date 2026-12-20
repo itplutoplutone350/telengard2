@@ -190,24 +190,40 @@ export default function Maze({ onEvent }: { onEvent?: (msg: string) => void }) {
     if (!ctx) return;
     ctx.fillStyle = '#030712';
     ctx.fillRect(0, 0, VIEW_W * CELL, VIEW_H * CELL);
-    // Zona di un team: origine (casa) + controllo degli esploratori.
-    // Ogni soggetto controlla intorno a sé; la casa controlla più lontano.
-    const claim = (x: number, y: number): string | null => {
-      let best: string | null = null; let bestScore = Infinity;
-      for (const m of monsters) {
-        const dHome = Math.abs(x - m.home.x) + Math.abs(y - m.home.y);
-        const dSelf = Math.abs(x - m.pos.x) + Math.abs(y - m.pos.y);
-        const score = Math.min(dHome - 6, dSelf - 3);
-        if (score < 0 && score < bestScore) { bestScore = score; best = m.team; }
+    // Zona di un team: origine (casa, raggio 5) + controllo degli esploratori (raggio 2).
+    // Si "timbrano" solo i rombi intorno a case e mostri nella finestra visibile:
+    // niente scansione di tutti i mostri per ogni casella a ogni ridisegno.
+    const claimOwner: (string | null)[] = Array(VIEW_W * VIEW_H).fill(null);
+    const claimScore: number[] = Array(VIEW_W * VIEW_H).fill(Infinity);
+    const stamp = (cx: number, cy: number, radius: number, team: string) => {
+      for (let dy = -radius; dy <= radius; dy++) {
+        const y = cy + dy; if (y < camY || y >= camY + VIEW_H) continue;
+        const span = radius - Math.abs(dy);
+        for (let dx = -span; dx <= span; dx++) {
+          const x = cx + dx; if (x < camX || x >= camX + VIEW_W) continue;
+          const score = Math.abs(dx) + Math.abs(dy) - (radius + 1);
+          const i = (y - camY) * VIEW_W + (x - camX);
+          if (score < claimScore[i]) { claimScore[i] = score; claimOwner[i] = team; }
+        }
       }
-      return best;
+    };
+    const homesSeen = new Set<string>();
+    for (const m of monsters) {
+      if (!homesSeen.has(m.team)) { homesSeen.add(m.team); stamp(m.home.x, m.home.y, 5, m.team); }
+      stamp(m.pos.x, m.pos.y, 2, m.team);
+    }
+    const colorCache = new Map<string, ReturnType<typeof teamColors>>();
+    const colorsFor = (team: string) => {
+      let c = colorCache.get(team);
+      if (!c) { c = teamColors(team); colorCache.set(team, c); }
+      return c;
     };
     for (let vy = 0; vy < VIEW_H; vy++) {
       for (let vx = 0; vx < VIEW_W; vx++) {
         const x = camX + vx, y = camY + vy;
         const px = vx * CELL, py = vy * CELL;
-        const owner = claim(x, y);
-        const colors = owner ? teamColors(owner) : null;
+        const owner = claimOwner[vy * VIEW_W + vx];
+        const colors = owner ? colorsFor(owner) : null;
         if (grid[y][x]) {
           ctx.fillStyle = colors ? colors.wall : '#991b1b';
           ctx.fillRect(px, py, CELL, CELL);
@@ -342,12 +358,19 @@ export default function Maze({ onEvent }: { onEvent?: (msg: string) => void }) {
   // Turno del mondo ogni 5 secondi: i gruppi presidiano la loro zona,
   // esplorano i dintorni e combattono mostri di razza diversa.
   const worldTurnRef = useRef(0);
+  const playerRef = useRef(player);
+  useEffect(() => { playerRef.current = player; }, [player]);
+  const monstersRef = useRef<Monster[]>([]);
+  useEffect(() => { monstersRef.current = monsters; }, [monsters]);
+  const lastFleeRef = useRef(new Map<string, number>());
   useEffect(() => {
     const id = setInterval(() => {
       worldTurnRef.current += 1;
       const turn = worldTurnRef.current;
-      setMonsters(current => {
-        let ms = current.map(m => ({ ...m }));
+      {
+        const events: string[] = [];
+        const births: string[] = [];
+        let ms = monstersRef.current.map(m => ({ ...m }));
         // Stato dei team: chi sta per essere sconfitto fugge in altre zone
         const teams = new Map<string, Monster[]>();
         for (const m of ms) teams.set(m.team, [...(teams.get(m.team) ?? []), m]);
@@ -357,13 +380,18 @@ export default function Maze({ onEvent }: { onEvent?: (msg: string) => void }) {
           const enemiesNear = ms.filter(o => o.team !== team && o.hp > 0 &&
             alive.some(m => Math.abs(o.pos.x - m.pos.x) + Math.abs(o.pos.y - m.pos.y) <= 4));
           const weak = alive.length <= 2 || alive.reduce((s, m) => s + m.hp, 0) / Math.max(1, alive.length) < 5;
-          if (weak && enemiesNear.length > alive.length) {
+          if (weak && enemiesNear.length > alive.length && turn - (lastFleeRef.current.get(team) ?? -99) > 6) {
             fleeing.add(team);
-            // Nuova zona lontana dai nemici: la casa si sposta
-            const refuge = { x: Math.max(1, Math.min(GW - 2, alive[0].home.x + (Math.random() < 0.5 ? -30 : 30))),
-                             y: Math.max(1, Math.min(GH - 2, alive[0].home.y + (Math.random() < 0.5 ? -20 : 20))) };
+            lastFleeRef.current.set(team, turn);
+            // Nuova zona: pavimento vero, il più lontano possibile dai nemici vicini
+            let refuge = alive[0].home; let bestDist = -1;
+            for (let tries = 0; tries < 24; tries++) {
+              const cand = randomFloor([playerRef.current, exit]);
+              const d = Math.min(...enemiesNear.map(o => Math.abs(o.pos.x - cand.x) + Math.abs(o.pos.y - cand.y)));
+              if (d > bestDist) { bestDist = d; refuge = cand; }
+            }
             for (const m of alive) m.home = refuge;
-            say(`🏃 Il team ${team} rischia la sconfitta e fugge verso una nuova zona!`);
+            events.push(`🏃 Il team ${team} rischia la sconfitta e fugge verso una nuova zona!`);
           }
         }
         for (const m of ms) {
@@ -376,7 +404,7 @@ export default function Maze({ onEvent }: { onEvent?: (msg: string) => void }) {
             enemy.hp -= dmg;
             const significant = enemy.hp <= 0 || m.rank >= 12 || enemy.rank >= 12 || dmg >= 8;
             if (significant) {
-              say(enemy.hp <= 0
+              events.push(enemy.hp <= 0
                 ? `🏆 Combattimento significativo: ${m.icon} ${m.name} (${m.team}) uccide ${enemy.icon} ${enemy.name} (${enemy.team}) nella lotta per il territorio!`
                 : `⚔️ Combattimento significativo: ${m.icon} ${m.name} (${m.team}) colpisce ${enemy.icon} ${enemy.name} (${enemy.team}) per ${dmg}!`);
             }
@@ -399,7 +427,7 @@ export default function Maze({ onEvent }: { onEvent?: (msg: string) => void }) {
             continue; // resta di guardia
           }
           const pos = { x: m.pos.x + choice.dx, y: m.pos.y + choice.dy };
-          if (pos.x === player.x && pos.y === player.y) continue;
+          if (pos.x === playerRef.current.x && pos.y === playerRef.current.y) continue;
           if (ms.some(o => o !== m && o.hp > 0 && o.pos.x === pos.x && o.pos.y === pos.y)) continue;
           m.pos = pos;
         }
@@ -416,16 +444,21 @@ export default function Maze({ onEvent }: { onEvent?: (msg: string) => void }) {
                 .filter(s => isFloor(s.x, s.y) && !ms.some(o => o.pos.x === s.x && o.pos.y === s.y));
               if (spots.length) {
                 ms.push({ ...parent, pos: spots[0], hp: Math.max(2, Math.round(parent.hp * 0.7)) });
-                say(`🐣 Il team ${team} si riproduce: un nuovo ${parent.name} presidia la zona.`);
+                births.push(team);
               }
             }
           }
         }
-        return ms;
-      });
+        monstersRef.current = ms;
+        setMonsters(ms);
+        if (births.length) events.push(`🐣 Riproduzione: ${births.length} team generano un nuovo membro (${births.slice(0, 4).join('; ')}${births.length > 4 ? '; …' : ''}).`);
+        for (const e of events.slice(0, 5)) say(e);
+        if (events.length > 5) say(`…e altri ${events.length - 5} eventi nel labirinto.`);
+      }
     }, 5000);
     return () => clearInterval(id);
-  }, [isFloor, player]);
+    // Niente `player` nelle dipendenze: muoversi non deve azzerare il timer del mondo.
+  }, [isFloor, randomFloor, exit]);
 
   const move = useCallback((dx: number, dy: number) => {
     const next = { x: player.x + dx, y: player.y + dy };

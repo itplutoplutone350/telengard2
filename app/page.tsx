@@ -54,7 +54,7 @@ export default function Page() {
     <div style={{ padding: 16, maxWidth: 900, margin: '0 auto' }}>
       <div>
         <h1>Telengard — BASIC Interpreter (browser)</h1>
-        <Maze onEvent={(msg) => setLog(l => [...l, msg])} />
+        <Maze onEvent={(msg) => setLog(l => [...l.slice(-199), msg])} />
         <button onClick={startBasic} disabled={running} style={{ marginBottom: 8, padding: '8px 12px', borderRadius: 8, border: '1px solid #444', background: '#1f2937', color: '#fff', cursor: 'pointer' }}>
           ▶️ Avvia console BASIC
         </button>
