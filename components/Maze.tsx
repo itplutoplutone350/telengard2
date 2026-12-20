@@ -554,13 +554,25 @@ export default function Maze({ onEvent, focusTeam }: { onEvent?: (msg: string, c
               wealthRef.current.set(collector.team, (wealthRef.current.get(collector.team) ?? 0) + o.value);
               if (o.value >= 50) events.push(`💎 [[${collector.team}]] conquista una gemma da ${o.value} oro! Ricchezza del team: ${wealthRef.current.get(collector.team)}.`);
               // Nuova vena altrove: senza ricambio i 115 tesori finiscono e la corsa alla ricchezza si spegne.
-              const pos = randomFloor([playerRef.current, exit, ...remaining.map(r => r.pos)]);
-              remaining.push({ pos, icon: o.icon, value: o.icon === '💎' ? 50 + Math.floor(Math.random() * 100) : 10 + Math.floor(Math.random() * 40) });
+              if (ms.filter(m => m.hp > 0).length <= 260) {
+                const pos = randomFloor([playerRef.current, exit, ...remaining.map(r => r.pos)]);
+                remaining.push({ pos, icon: o.icon, value: o.icon === '💎' ? 50 + Math.floor(Math.random() * 100) : 10 + Math.floor(Math.random() * 40) });
+              }
             } else remaining.push(o);
           }
           if (remaining.length !== objectsRef.current.length) { objectsRef.current = remaining; setObjects(remaining); }
         }
         ms = ms.filter(m => m.hp > 0);
+        // Se i mostri crescono troppo, riduci i tesori in mappa: meno ricchezza, riproduzione più lenta
+        if (ms.filter(m => m.hp > 0).length > 260) {
+          const treasures = objectsRef.current.filter(o => o.value);
+          if (treasures.length > 120) {
+            const keep = new Set(treasures.slice(0, 120));
+            objectsRef.current = objectsRef.current.filter(o => !o.value || keep.has(o));
+            setObjects([...objectsRef.current]);
+            events.push(`⚖️ La popolazione del dungeon è cresciuta troppo (${ms.filter(m => m.hp > 0).length} mostri): le vene d'oro si assottigliano, la riproduzione rallenta.`);
+          }
+        }
         if (turn % 5 === 0) {
           // Nuove chiavi riappaiono nel labirinto, come i tesori
           // Ricambio come i tesori, senza crescita infinita: si rifornisce
@@ -732,7 +744,17 @@ export default function Maze({ onEvent, focusTeam }: { onEvent?: (msg: string, c
           next = next.filter(c => c.hp > 0);
           // Riproduzione come gli altri team: ogni 5 turni, se almeno 2 compagni
           // presidiano la zona intorno a te, nasce un nuovo individuo (max 9 in tutto).
-          if (turn % 5 === 0) {
+          // Se i mostri crescono troppo, riduci i tesori in mappa: meno ricchezza, riproduzione più lenta
+        if (ms.filter(m => m.hp > 0).length > 260) {
+          const treasures = objectsRef.current.filter(o => o.value);
+          if (treasures.length > 120) {
+            const keep = new Set(treasures.slice(0, 120));
+            objectsRef.current = objectsRef.current.filter(o => !o.value || keep.has(o));
+            setObjects([...objectsRef.current]);
+            events.push(`⚖️ La popolazione del dungeon è cresciuta troppo (${ms.filter(m => m.hp > 0).length} mostri): le vene d'oro si assottigliano, la riproduzione rallenta.`);
+          }
+        }
+        if (turn % 5 === 0) {
             const guardians = next.filter(c => Math.abs(c.pos.x - playerRef.current.x) + Math.abs(c.pos.y - playerRef.current.y) <= 6);
             if (guardians.length >= 2) {
               const newborns = 1 + Math.floor(goldRef.current / 80);
