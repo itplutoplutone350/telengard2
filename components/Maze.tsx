@@ -457,7 +457,7 @@ export default function Maze({ onEvent, focusTeam }: { onEvent?: (msg: string, c
 
   // Sopra la mappa va solo la prima riga: un elenco team intero lì
   // schiaccerebbe la pagina; il testo completo va nella sua finestra.
-  const say = (msg: string, channel: 'info' | 'event' = 'event', quiet = false) => { if (!quiet) setMessage(msg.split('\n')[0]); onEvent?.(msg, channel); };
+  const say = (msg: string, channel: 'info' | 'event' = 'event', quiet = false) => { if (!quiet) setMessage(msg.split('\n')[0].replace(/\[\[(.+?)\]\]/g, '$1')); onEvent?.(msg, channel); };
 
   // A ogni turno: i mostri si muovono a caso; con probabilità ~35% ne appare uno nuovo (max 6), nascosto finché non lo scopri.
   const monsterTurn = useCallback((playerPos: Pos, current: Monster[]) => {
@@ -837,7 +837,7 @@ export default function Maze({ onEvent, focusTeam }: { onEvent?: (msg: string, c
                 next.push({ pos: isFloor(cand.x, cand.y) ? cand : playerRef.current, hp: 12 + charLevelRef.current * 2, icon: '🧙' });
               }
               if (newborns > 1) { goldRef.current -= (newborns - 1) * 80; setGold(g => Math.max(0, g - (newborns - 1) * 80)); }
-              say(`🐣 La [[${PLAYER_TEAM}]] si riproduce: ${newborns} nuovo/i compagno/i, ora siete ${next.length + 1} in tutto.`, 'info', true);
+              say(`🐣 La Compagnia si riproduce: ${newborns} nuovo/i compagno/i, ora siete ${next.length + 1} in tutto.`, 'info', true);
             } else if (next.length === 0) {
               next.push({ pos: playerRef.current, hp: 14, icon: '🧙' });
               say(`👥 Un avventuriero solitario si unisce alla [[${PLAYER_TEAM}]].`, 'info', true);
