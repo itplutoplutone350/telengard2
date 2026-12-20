@@ -153,7 +153,7 @@ export default function Maze({ onEvent, focusTeam }: { onEvent?: (msg: string, c
     // Numero iniziale come gli altri team: 5 individui in tutto, te compreso
     const total = 5;
     const icons = ['🛡️', '🏹', '🗡️', '🔮'];
-    return Array.from({ length: total - 1 }, (_, i) => ({ pos: { x: 1, y: 1 }, hp: 12 + i * 2, icon: icons[i % icons.length] }));
+    return Array.from({ length: total - 1 }, (_, i) => ({ pos: { x: 1, y: 1 }, hp: 12 + i * 2, icon: '🧙' }));
   });
   const trailRef = useRef<Pos[]>([]);
   const companionsRef = useRef(companions);
@@ -589,6 +589,32 @@ export default function Maze({ onEvent, focusTeam }: { onEvent?: (msg: string, c
             monstersRef.current = ms;
             setMonsters(ms);
           }
+          // Compagni non al seguito: pattugliano la zona di origine e raccolgono tesori,
+          // come gli altri team. La zona di origine è dove il team è nato (1,1) e dintorni.
+          {
+            const followers = Math.max(1, Math.floor((next.length + 1) / 3));
+            next.forEach((c, i) => {
+              if (i < followers || c.hp <= 0) return;
+              const home = { x: 1, y: 1 };
+              const distHome = Math.abs(c.pos.x - home.x) + Math.abs(c.pos.y - home.y);
+              const dirs = [{dx:0,dy:-1},{dx:1,dy:0},{dx:0,dy:1},{dx:-1,dy:0}]
+                .filter(d => isFloor(c.pos.x + d.dx, c.pos.y + d.dy))
+                .map(d => ({ ...d, score: Math.abs(c.pos.x + d.dx - home.x) + Math.abs(c.pos.y + d.dy - home.y) }));
+              if (!dirs.length || Math.random() < 0.25) return;
+              let choice;
+              if (distHome > 10) { dirs.sort((a,b) => a.score - b.score); choice = dirs[0]; }
+              else { const patrol = dirs.filter(d => d.score <= 10); choice = patrol.length ? patrol[Math.floor(Math.random()*patrol.length)] : dirs[0]; }
+              c.pos = { x: c.pos.x + choice.dx, y: c.pos.y + choice.dy };
+              const treasure = objectsRef.current.find(o => o.value && o.pos.x === c.pos.x && o.pos.y === c.pos.y);
+              if (treasure?.value) {
+                objectsRef.current = objectsRef.current.filter(o => o !== treasure);
+                setObjects(objectsRef.current);
+                goldRef.current += treasure.value;
+                setGold(g => g + treasure.value!);
+                if (treasure.value >= 50) say(`💎 Un compagno della [[${PLAYER_TEAM}]] conquista una gemma da ${treasure.value} oro!`);
+              }
+            });
+          }
           const fallen = next.filter(c => c.hp <= 0);
           if (fallen.length) say(`💀 ${fallen.length} compagno/i della [[${PLAYER_TEAM}]] è caduto in battaglia.`);
           next = next.filter(c => c.hp > 0);
@@ -600,12 +626,12 @@ export default function Maze({ onEvent, focusTeam }: { onEvent?: (msg: string, c
               const icons = ['🛡️', '🏹', '🗡️', '🔮', '⛏️'];
               const newborns = 1 + Math.floor(goldRef.current / 80);
               for (let n = 0; n < newborns; n++) {
-                next.push({ pos: playerRef.current, hp: 12 + charLevelRef.current * 2, icon: icons[next.length % icons.length] });
+                next.push({ pos: playerRef.current, hp: 12 + charLevelRef.current * 2, icon: '🧙' });
               }
               if (newborns > 1) { goldRef.current -= (newborns - 1) * 80; setGold(g => Math.max(0, g - (newborns - 1) * 80)); }
               say(`🐣 La [[${PLAYER_TEAM}]] si riproduce: ${newborns} nuovo/i compagno/i, ora siete ${next.length + 1} in tutto.`);
             } else if (next.length === 0) {
-              next.push({ pos: playerRef.current, hp: 14, icon: '🛡️' });
+              next.push({ pos: playerRef.current, hp: 14, icon: '🧙' });
               say(`👥 Un avventuriero solitario si unisce alla [[${PLAYER_TEAM}]].`);
             }
           }
@@ -619,12 +645,15 @@ export default function Maze({ onEvent, focusTeam }: { onEvent?: (msg: string, c
 
   const followPlayer = useCallback((next: Pos) => {
     trailRef.current = [player, ...trailRef.current].slice(0, 24);
+    // Solo alcuni ti seguono, in base alla demografia: 1 ogni 3 individui del team.
+    // Gli altri restano a presidiare/esplorare la zona come gli altri team.
+    const followers = Math.max(1, Math.floor((companionsRef.current.length + 1) / 3));
     // In fila vera: il primo compagno occupa la casella che hai appena
     // lasciato, il secondo quella prima ancora, e così via.
-    updateCompanions(companionsRef.current.map((c, i) => ({
+    updateCompanions(companionsRef.current.map((c, i) => i < followers ? {
       ...c,
       pos: trailRef.current[Math.min(i, trailRef.current.length - 1)] ?? player,
-    })));
+    } : c));
     setPlayer(next);
   }, [player]);
 
