@@ -29,9 +29,12 @@ export default function Console({ log, interpreterRef }: Props) {
   return (
     <div style={{ background: '#050505', padding: 12, borderRadius: 6, minHeight: 480, display: 'flex', flexDirection: 'column' }}>
       <div style={{ flex: 1, overflow: 'auto', whiteSpace: 'pre-wrap', fontSize: 13 }}>
-        {log.map((l, i) => (
-          <div key={i} style={{ marginBottom: 2 }}>{l}</div>
-        ))}
+        {log.map((l, i) => {
+          const isMonsterAction = /\bAPPEARS!|\bHITS YOU FOR\b|\bIS SLAIN!/.test(l);
+          return (
+            <div key={i} style={{ marginBottom: 2, color: isMonsterAction ? '#fb923c' : undefined }}>{l}</div>
+          );
+        })}
         <div ref={endRef} />
       </div>
 
