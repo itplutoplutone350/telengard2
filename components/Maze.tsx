@@ -365,6 +365,8 @@ export default function Maze({ onEvent }: { onEvent?: (msg: string, channel?: 'i
   const monstersRef = useRef<Monster[]>([]);
   useEffect(() => { monstersRef.current = monsters; }, [monsters]);
   const lastFleeRef = useRef(new Map<string, number>());
+  const chronicleRef = useRef(new Map<string, number>()); // potenza precedente per team
+  const eraRef = useRef(0);
   useEffect(() => {
     const id = setInterval(() => {
       worldTurnRef.current += 1;
@@ -456,6 +458,40 @@ export default function Maze({ onEvent }: { onEvent?: (msg: string, channel?: 'i
         if (births.length) events.push(`🐣 Riproduzione: ${births.length} team generano un nuovo membro (${births.slice(0, 4).join('; ')}${births.length > 4 ? '; …' : ''}).`);
         for (const e of events.slice(0, 5)) say(e);
         if (events.length > 5) say(`…e altri ${events.length - 5} eventi nel labirinto.`);
+
+        // 📜 Cronaca storica: ogni 6 turni (30 secondi) il racconto del mondo
+        if (turn % 6 === 0 && ms.length) {
+          eraRef.current += 1;
+          const byTeam = new Map<string, Monster[]>();
+          for (const m of ms) byTeam.set(m.team, [...(byTeam.get(m.team) ?? []), m]);
+          const standings = Array.from(byTeam.entries()).map(([team, members]) => ({
+            team,
+            race: members[0].name,
+            icon: members[0].icon,
+            count: members.length,
+            power: members.reduce((s, m) => s + m.rank * 2 + m.hp, 0),
+            avgHp: members.reduce((s, m) => s + m.hp, 0) / members.length,
+          })).sort((a, b) => b.power - a.power);
+          const prev = chronicleRef.current;
+          const rising = standings.filter(s => prev.has(s.team) && s.power > (prev.get(s.team) ?? 0) * 1.15)
+            .sort((a, b) => b.power - a.power)[0];
+          const falling = standings.filter(s => prev.has(s.team) && s.power < (prev.get(s.team) ?? 0) * 0.85)
+            .sort((a, b) => a.power - b.power)[0];
+          const extinct = Array.from(prev.keys()).filter(team => !byTeam.has(team));
+          const top = standings[0];
+          const second = standings[1];
+          const struggling = standings.filter(s => s.count <= 2 || s.avgHp < 5).slice(-2);
+          const lines: string[] = [];
+          lines.push(`📜 Cronaca del dungeon — Era ${eraRef.current}. Nel labirinto vivono ${ms.length} mostri in ${standings.length} team, e le zone colorate raccontano chi comanda.`);
+          lines.push(`A prevalere sono ${top.icon} ${top.team}: ${top.count} ${top.race} tengono la zona più forte del dungeon${second ? `, seguiti da ${second.icon} ${second.team} (${second.count} individui)` : ''}. Chi attraversa i loro territori lo fa a proprio rischio.`);
+          if (rising) lines.push(`In ascesa ${rising.icon} ${rising.team}: nascite e vittorie ne hanno accresciuto la forza, e gli esploratori spingono i confini sempre più lontano dalla base.`);
+          if (falling) lines.push(`In declino ${falling.icon} ${falling.team}: le perdite si fanno sentire e la zona si restringe; se i nemici premono ancora, potrebbe essere costretto a fuggire.`);
+          if (struggling.length) lines.push(`In difficoltà ${struggling.map(s => `${s.icon} ${s.team} (${s.count} rimasti)`).join(' e ')}: pochi, feriti, aggrappati alla loro zona.`);
+          if (extinct.length) lines.push(`☠️ Scomparsi dalla storia: ${extinct.join('; ')}. Le loro zone, ormai senza padroni, saranno contese dai vicini.`);
+          if (!rising && !falling && !extinct.length) lines.push('È una tregua armata: ogni team presidia la sua zona, gli esploratori si osservano ai confini e nessuno osa ancora la guerra aperta.');
+          say(lines.join('\n'));
+          chronicleRef.current = new Map(standings.map(s => [s.team, s.power]));
+        }
       }
     }, 5000);
     return () => clearInterval(id);
