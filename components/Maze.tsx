@@ -150,8 +150,8 @@ export default function Maze({ onEvent, focusTeam }: { onEvent?: (msg: string, c
   // Il tuo team: tu sei il capo, i compagni ti seguono in fila
   const PLAYER_TEAM = 'Umani — Compagnia della Corona';
   const [companions, setCompanions] = useState<{ pos: Pos; hp: number; icon: string }[]>(() => {
-    // Numero iniziale come gli altri team: 3-5 individui in tutto, te compreso
-    const total = 3 + Math.floor(Math.random() * 3);
+    // Numero iniziale come gli altri team: 5 individui in tutto, te compreso
+    const total = 5;
     const icons = ['🛡️', '🏹', '🗡️', '🔮'];
     return Array.from({ length: total - 1 }, (_, i) => ({ pos: { x: 1, y: 1 }, hp: 12 + i * 2, icon: icons[i % icons.length] }));
   });
@@ -558,20 +558,17 @@ export default function Maze({ onEvent, focusTeam }: { onEvent?: (msg: string, c
           const fallen = next.filter(c => c.hp <= 0);
           if (fallen.length) say(`💀 ${fallen.length} compagno/i della [[${PLAYER_TEAM}]] è caduto in battaglia.`);
           next = next.filter(c => c.hp > 0);
-          // Crescita demografica: ogni 5 turni, se il team è sano e hai oro, un nuovo compagno si unisce
+          // Riproduzione come gli altri team: ogni 5 turni, se almeno 2 compagni
+          // presidiano la zona intorno a te, nasce un nuovo individuo (max 9 in tutto).
           if (turn % 5 === 0) {
-            const cap = 2 + charLevelRef.current;
-            if (next.length >= 1 && next.length < cap && goldRef.current >= 20) {
-              goldRef.current -= 20;
-              setGold(g => g - 20);
+            const guardians = next.filter(c => Math.abs(c.pos.x - playerRef.current.x) + Math.abs(c.pos.y - playerRef.current.y) <= 6);
+            if (guardians.length >= 2 && next.length + 1 < 9) {
               const icons = ['🛡️', '🏹', '🗡️', '🔮', '⛏️'];
               next.push({ pos: playerRef.current, hp: 12 + charLevelRef.current * 2, icon: icons[next.length % icons.length] });
-              say(`👥 Un nuovo compagno si unisce alla [[${PLAYER_TEAM}]] (costo 20 oro): ora siete ${next.length + 1} in tutto.`);
-            } else if (next.length === 0 && goldRef.current >= 30) {
-              goldRef.current -= 30;
-              setGold(g => g - 30);
+              say(`🐣 La [[${PLAYER_TEAM}]] si riproduce: un nuovo compagno si unisce, ora siete ${next.length + 1} in tutto.`);
+            } else if (next.length === 0) {
               next.push({ pos: playerRef.current, hp: 14, icon: '🛡️' });
-              say(`👥 Un avventuriero solitario si unisce alla [[${PLAYER_TEAM}]] (costo 30 oro).`);
+              say(`👥 Un avventuriero solitario si unisce alla [[${PLAYER_TEAM}]].`);
             }
           }
           updateCompanions(next);
