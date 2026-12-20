@@ -127,6 +127,12 @@ function generateMaze(): { grid: boolean[][]; doors: Set<string> } {
   return { grid, doors };
 }
 
+const TEAM_PREFIX = ['Artigli', 'Zanne', 'Ombre', 'Corone', 'Lame', 'Fiamme', 'Ossa', 'Venti', 'Rocce', 'Nebbie', 'Tuoni', 'Spine'];
+const TEAM_SUFFIX = ['del Buio', 'di Sangue', 'del Nord', 'della Cripta', 'di Ferro', 'del Vuoto', 'della Luna', 'del Profondo', 'di Cenere', 'del Silenzio'];
+function teamName(): string {
+  return `${TEAM_PREFIX[Math.floor(Math.random() * TEAM_PREFIX.length)]} ${TEAM_SUFFIX[Math.floor(Math.random() * TEAM_SUFFIX.length)]}`;
+}
+
 export default function Maze({ onEvent }: { onEvent?: (msg: string) => void }) {
   const [seed, setSeed] = useState(0);
   const { grid, doors } = useMemo(() => generateMaze(), [seed]);
@@ -137,7 +143,7 @@ export default function Maze({ onEvent }: { onEvent?: (msg: string) => void }) {
   const [potions, setPotions] = useState(1);
   const [defending, setDefending] = useState(false);
   const [message, setMessage] = useState('Esplora il labirinto: frecce, WASD o pulsanti. I mostri possono apparire a caso e si muovono.');
-  type Monster = { pos: Pos; icon: string; hp: number; name: string; rank: number; mlevel: number; undead: boolean; special: string; revealed: boolean; home: Pos; group: string };
+  type Monster = { pos: Pos; icon: string; hp: number; name: string; rank: number; mlevel: number; undead: boolean; special: string; revealed: boolean; home: Pos; group: string; team: string };
   const [monsters, setMonsters] = useState<Monster[]>([]);
   const [xp, setXp] = useState(0);
   const [charLevel, setCharLevel] = useState(1);
@@ -178,6 +184,7 @@ export default function Maze({ onEvent }: { onEvent?: (msg: string) => void }) {
     for (const rank of groupRanks) {
       const type = MONSTER_TYPES[rank - 1];
       const home = randomFloor([...taken, ...groups.map(m => m.home)]);
+      const team = `${type.name} — ${teamName()}`;
       const size = 3 + Math.floor(Math.random() * 3);
       for (let i = 0; i < size; i++) {
         const pos = randomFloor([...taken, ...groups.map(m => m.pos)]);
@@ -187,7 +194,7 @@ export default function Maze({ onEvent }: { onEvent?: (msg: string) => void }) {
         groups.push({
           pos: near, icon: type.icon, name: type.name, rank, mlevel,
           hp: Math.max(2, Math.round(mlevel * (1 + rank * 0.55) + Math.random() * 6)),
-          undead: type.undead, special: type.special, revealed: true, home, group: type.name,
+          undead: type.undead, special: type.special, revealed: true, home, group: type.name, team,
         });
       }
     }
@@ -217,7 +224,7 @@ export default function Maze({ onEvent }: { onEvent?: (msg: string) => void }) {
       const type = MONSTER_TYPES[rank - 1];
       const mlevel = Math.max(1, level + Math.floor(Math.random() * 3) - 1);
       const hp = Math.max(2, Math.round(mlevel * (1 + rank * 0.55) + Math.random() * 6));
-      next = [...next, { pos, icon: type.icon, hp, name: type.name, rank, mlevel, undead: type.undead, special: type.special, revealed: true, home: pos, group: type.name }];
+      next = [...next, { pos, icon: type.icon, hp, name: type.name, rank, mlevel, undead: type.undead, special: type.special, revealed: true, home: pos, group: type.name, team: `${type.name} — ${teamName()}` }];
       // Nessun avviso a priori: lo scopri solo avvicinandoti
       say(`${type.icon} Un ${type.name} entra nel labirinto!`);
     }
@@ -247,10 +254,11 @@ export default function Maze({ onEvent }: { onEvent?: (msg: string) => void }) {
           if (enemy) {
             const dmg = Math.max(1, Math.floor(Math.random() * (2 + m.rank)));
             enemy.hp -= dmg;
-            if (Math.abs(m.pos.x - player.x) + Math.abs(m.pos.y - player.y) <= 10) {
+            const significant = enemy.hp <= 0 || m.rank >= 12 || enemy.rank >= 12 || dmg >= 8;
+            if (significant) {
               say(enemy.hp <= 0
-                ? `⚔️ ${m.icon} ${m.name} uccide ${enemy.icon} ${enemy.name} nella lotta per il territorio!`
-                : `⚔️ ${m.icon} ${m.name} attacca ${enemy.icon} ${enemy.name} per ${dmg}!`);
+                ? `🏆 Combattimento significativo: ${m.icon} ${m.name} (${m.team}) uccide ${enemy.icon} ${enemy.name} (${enemy.team}) nella lotta per il territorio!`
+                : `⚔️ Combattimento significativo: ${m.icon} ${m.name} (${m.team}) colpisce ${enemy.icon} ${enemy.name} (${enemy.team}) per ${dmg}!`);
             }
             continue;
           }
@@ -407,7 +415,10 @@ export default function Maze({ onEvent }: { onEvent?: (msg: string) => void }) {
           const isDoor = doors.has(`${x},${y}`);
           const icon = isPlayer ? '🧙' : monster ? monster.icon : object ? object.icon : isExit ? '🏁' : isDoor ? '🚪' : '';
           return (
-            <div key={`${x}-${y}`} style={{
+            <div key={`${x}-${y}`}
+              onClick={monster ? () => say(`${monster.icon} Razza: ${monster.name} · Livello: ${monster.mlevel} · Team: ${monster.team} · HP: ${monster.hp}${monster.undead ? ' · non morto' : ''}`) : undefined}
+              title={monster ? `${monster.name} liv. ${monster.mlevel} — ${monster.team}` : undefined}
+              style={{ cursor: monster ? 'pointer' : undefined,
               position: 'absolute', left: x * CELL, top: y * CELL, width: CELL, height: CELL, display: 'flex', alignItems: 'center', justifyContent: 'center',
               fontSize: 18,
               background: isWall
