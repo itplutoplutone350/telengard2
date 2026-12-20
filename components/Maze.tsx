@@ -16,21 +16,52 @@ const MONSTER_TYPES = [
   { name: 'Zombie', icon: '🧟', undead: true, special: '' },
   { name: 'Orc', icon: '👹', undead: false, special: '' },
   { name: 'Fighter', icon: '⚔️', undead: false, special: '' },
-  { name: 'Mummy', icon: '🧻', undead: true, special: 'drain' },
+  { name: 'Mummy', icon: '🧻', undead: true, special: '' },
   { name: 'Elf', icon: '🧝', undead: false, special: '' },
   { name: 'Ghoul', icon: '👺', undead: true, special: 'paralyze' },
   { name: 'Dwarf', icon: '🧔', undead: false, special: '' },
-  { name: 'Troll', icon: '🧌', undead: false, special: 'regenerate' },
+  { name: 'Troll', icon: '🧌', undead: false, special: '' },
   { name: 'Wraith', icon: '👻', undead: true, special: 'drain' },
   { name: 'Ogre', icon: '👾', undead: false, special: '' },
   { name: 'Minotaur', icon: '🐂', undead: false, special: '' },
   { name: 'Giant', icon: '🦣', undead: false, special: '' },
   { name: 'Specter', icon: '🌫️', undead: true, special: 'drain' },
-  { name: 'Vampire', icon: '🧛', undead: true, special: 'drain' },
-  { name: 'Demon', icon: '😈', undead: false, special: 'spellresist' },
+  { name: 'Vampire', icon: '🧛', undead: true, special: 'drainparalyze' },
+  { name: 'Demon', icon: '😈', undead: false, special: 'swordwhip' },
   { name: 'Dragon', icon: '🐉', undead: false, special: 'firebreath' },
 ];
 const OBJECTS = ['💰', '🗝️', '🧪', '⚔️', '🛡️'];
+
+// Statistiche originali Telengard (listato BASIC Atari, DSKTEL.BAS, Dan Boris 2008):
+// non esiste una tabella per razza: contano rango (1-20) e livello del mostro (ML).
+// ML = INT(RND^(3/2) * (livelloDungeon*2+2) + 1)          (riga 3007)
+// HP = INT(SQRT(RND) * ML * rango + 1)                     (riga 3015)
+// Danno = INT((RND*8 + RND*ML*2 + 1) * DB)                 (riga 3315)
+// DB/MB speciali: Demon spada 40% (MB+4, DB x3) o frusta (MB+2, DB x2);
+// Dragon 30% soffio di fuoco INT(RND*20*ML+1), altrimenti MB+5, DB x2.
+function telengardMonsterLevel(dungeonLevel: number): number {
+  return Math.floor(Math.pow(Math.random(), 1.5) * (dungeonLevel * 2 + 2)) + 1;
+}
+function telengardMonsterHp(rank: number, mlevel: number): number {
+  return Math.floor(Math.sqrt(Math.random()) * mlevel * rank) + 1;
+}
+function telengardMonsterDamage(rank: number, mlevel: number): { damage: number; fire: boolean; weapon: string } {
+  if (rank === 20 && Math.random() < 0.3) {
+    return { damage: Math.floor(Math.random() * 20 * mlevel) + 1, fire: true, weapon: '' };
+  }
+  let db = 1; let weapon = '';
+  if (rank === 19) { const sword = Math.random() < 0.4; db = sword ? 3 : 2; weapon = sword ? 'spada' : 'frusta'; }
+  if (rank === 20) db = 2;
+  return { damage: Math.floor((Math.random() * 8 + Math.random() * mlevel * 2 + 1) * db), fire: false, weapon };
+}
+// Probabilità originali di drenaggio livello: Wraith 10%, Specter 20%, Vampire 30%.
+// Paralisi: Ghoul 50%, Vampire 30% (righe 3330-3345).
+function telengardDrainChance(rank: number): number {
+  return rank === 13 ? 0.1 : rank === 17 ? 0.2 : rank === 18 ? 0.3 : 0;
+}
+function telengardParalyzeChance(rank: number): number {
+  return rank === 10 ? 0.5 : rank === 18 ? 0.3 : 0;
+}
 
 // Labirinto a caselle: true = muro, false = pavimento.
 // Grafica e movimento leggono LA STESSA casella: se vedi pavimento, ci puoi andare.
@@ -300,6 +331,16 @@ export default function Maze({ onEvent, focusTeam }: { onEvent?: (msg: string, c
         }
       }
     }
+    // Quadretti verdi trasparenti sui passaggi liberi intorno al personaggio
+    for (const d of [{dx:0,dy:-1},{dx:1,dy:0},{dx:0,dy:1},{dx:-1,dy:0}]) {
+      const x = player.x + d.dx, y = player.y + d.dy;
+      if (x >= camX && x < camX + VIEW_W && y >= camY && y < camY + VIEW_H && !grid[y][x]) {
+        ctx.fillStyle = 'rgba(34,197,94,0.25)';
+        ctx.fillRect((x - camX) * CELL, (y - camY) * CELL, CELL, CELL);
+        ctx.strokeStyle = 'rgba(34,197,94,0.7)';
+        ctx.strokeRect((x - camX) * CELL + 1, (y - camY) * CELL + 1, CELL - 2, CELL - 2);
+      }
+    }
     ctx.font = '14px serif';
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
@@ -347,7 +388,7 @@ export default function Maze({ onEvent, focusTeam }: { onEvent?: (msg: string, c
       const pos = randomFloor(taken); taken.push(pos);
       os.push({ pos, icon: '💎', value: 50 + Math.floor(Math.random() * 100) });
     }
-    for (let i = 0; i < 60; i++) {
+    for (let i = 0; i < 140; i++) {
       const pos = randomFloor(taken); taken.push(pos);
       os.push({ pos, icon: '🗝️' });
     }
@@ -371,10 +412,10 @@ export default function Maze({ onEvent, focusTeam }: { onEvent?: (msg: string, c
         const pos = randomFloor([...taken, ...groups.map(m => m.pos)]);
         // membri vicino alla zona del gruppo, se possibile
         const near = Math.abs(pos.x - home.x) + Math.abs(pos.y - home.y) <= 14 ? pos : home;
-        const mlevel = Math.max(1, level + Math.floor(Math.random() * 3) - 1);
+        const mlevel = telengardMonsterLevel(level);
         groups.push({
           pos: near, icon: type.icon, name: type.name, rank, mlevel,
-          hp: Math.max(2, Math.round(mlevel * (1 + rank * 0.55) + Math.random() * 6)),
+          hp: telengardMonsterHp(rank, mlevel),
           undead: type.undead, special: type.special, revealed: true, home, group: type.name, team,
         });
       }
@@ -393,7 +434,7 @@ export default function Maze({ onEvent, focusTeam }: { onEvent?: (msg: string, c
 
   // A ogni turno: i mostri si muovono a caso; con probabilità ~35% ne appare uno nuovo (max 6), nascosto finché non lo scopri.
   const monsterTurn = useCallback((playerPos: Pos, current: Monster[]) => {
-    let next = current.map(m => { if (m.special === 'regenerate') m = { ...m, hp: m.hp + 1 };
+    let next = current.map(m => {
       if (Math.random() < 0.4) return m;
       const dirs = [{ dx: 0, dy: -1 }, { dx: 1, dy: 0 }, { dx: 0, dy: 1 }, { dx: -1, dy: 0 }]
         // Porte chiuse bloccano anche qui: le apre solo il turno del mondo, consumando una chiave del team.
@@ -410,8 +451,8 @@ export default function Maze({ onEvent, focusTeam }: { onEvent?: (msg: string, c
       const maxRank = Math.min(20, 4 + level * 3);
       const rank = 1 + Math.floor(Math.pow(Math.random(), 1.6) * maxRank);
       const type = MONSTER_TYPES[rank - 1];
-      const mlevel = Math.max(1, level + Math.floor(Math.random() * 3) - 1);
-      const hp = Math.max(2, Math.round(mlevel * (1 + rank * 0.55) + Math.random() * 6));
+      const mlevel = telengardMonsterLevel(level);
+      const hp = telengardMonsterHp(rank, mlevel);
       next = [...next, { pos, icon: type.icon, hp, name: type.name, rank, mlevel, undead: type.undead, special: type.special, revealed: true, home: pos, group: type.name, team: `${type.name} — ${teamName()}` }];
       // Nessun avviso a priori: lo scopri solo avvicinandoti
       say(`${type.icon} Un ${type.name} entra nel labirinto!`);
@@ -481,7 +522,7 @@ export default function Maze({ onEvent, focusTeam }: { onEvent?: (msg: string, c
           const enemy = ms.find(o => o !== m && o.hp > 0 && o.group !== m.group &&
             Math.abs(o.pos.x - m.pos.x) + Math.abs(o.pos.y - m.pos.y) === 1);
           if (enemy && !fleeing.has(m.team)) {
-            const dmg = Math.max(1, Math.floor(Math.random() * (2 + m.rank)));
+            const dmg = telengardMonsterDamage(m.rank, m.mlevel).damage;
             enemy.hp -= dmg;
             const significant = enemy.hp <= 0 || m.rank >= 12 || enemy.rank >= 12 || dmg >= 8;
             if (significant) {
@@ -622,7 +663,7 @@ export default function Maze({ onEvent, focusTeam }: { onEvent?: (msg: string, c
                 if (!spot) break;
                 occupied.add(`${spot.x},${spot.y}`);
                 // HP dalla formula del tipo, non dal genitore: altrimenti ogni generazione si indebolisce del 30%.
-                ms.push({ ...parent, pos: spot, hp: Math.max(2, Math.round(parent.mlevel * (1 + parent.rank * 0.55) + Math.random() * 6)) });
+                ms.push({ ...parent, pos: spot, hp: telengardMonsterHp(parent.rank, parent.mlevel) });
                 born++;
               }
               if (born) {
@@ -815,10 +856,13 @@ export default function Maze({ onEvent, focusTeam }: { onEvent?: (msg: string, c
     const monster = monsters.find(m => m.pos.x === next.x && m.pos.y === next.y);
     if (monster) {
       const dmg = Math.max(1, Math.floor(Math.random() * 8) + 1 + Math.floor((stats.str - 10) / 3));
-      let counter = Math.max(0, Math.floor(Math.random() * (2 + monster.rank)) + Math.floor(monster.mlevel / 2) - Math.floor((stats.con - 10) / 4));
+      const attack = telengardMonsterDamage(monster.rank, monster.mlevel);
+      let counter = attack.damage;
+      if (attack.fire) say('🔥 Il DRAGON soffia fuoco!');
+      if (attack.weapon) say(`😈 Il Demon usa la sua ${attack.weapon}!`);
       if (defending) counter = Math.floor(counter / 2);
-      if (monster.special === 'firebreath' && Math.random() < 0.3) { counter += 4 + monster.mlevel; say('🔥 Il drago sputa fuoco!'); }
-      if (monster.special === 'drain' && Math.random() < 0.15) { setXp(x => Math.max(0, x - 50)); say('🌑 Il mostro ti drena esperienza! -50 XP'); }
+      if (Math.random() < telengardDrainChance(monster.rank)) { setXp(x => Math.floor(x / 2)); say('🌑 Ti drena un livello! Esperienza dimezzata.'); }
+      if (Math.random() < telengardParalyzeChance(monster.rank)) { counter += telengardMonsterDamage(monster.rank, monster.mlevel).damage; say('🥶 Sei paralizzato: il mostro colpisce ancora!'); }
       if (monster.special === 'steal' && Math.random() < 0.2) { setGold(g => Math.max(0, g - 15)); say('🪙 Ti ha rubato 15 oro!'); }
       setDefending(false);
       setHp(h => Math.max(0, h - counter));
