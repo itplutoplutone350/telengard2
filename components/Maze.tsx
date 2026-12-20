@@ -828,7 +828,9 @@ export default function Maze({ onEvent, focusTeam }: { onEvent?: (msg: string, c
           if (turn % 5 === 0) {
             const guardians = next.filter(c => Math.abs(c.pos.x - playerRef.current.x) + Math.abs(c.pos.y - playerRef.current.y) <= 6);
             if (guardians.length >= 2) {
-              const newborns = 1 + Math.floor(goldRef.current / 80);
+              // Freno demografico come gli altri team: sopra 260 mostri niente nascita gratuita
+              const overcrowded = monstersRef.current.filter(m => m.hp > 0).length > 260;
+              const newborns = overcrowded ? Math.floor(goldRef.current / 80) : 1 + Math.floor(goldRef.current / 80);
               for (let n = 0; n < newborns; n++) {
                 // Sparsi intorno a te, tutti 🧙 come te, non impilati sulla tua casella.
                 const ring = [{dx:0,dy:1},{dx:1,dy:0},{dx:0,dy:-1},{dx:-1,dy:0},{dx:1,dy:1},{dx:-1,dy:1},{dx:1,dy:-1},{dx:-1,dy:-1}];
