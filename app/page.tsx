@@ -69,7 +69,12 @@ export default function Page() {
           <strong>🪦 Elenco team deceduti</strong>
           {extinctTeams.length === 0
             ? <div style={{ color: '#9ca3af' }}>Non ci sono team estinti.</div>
-            : extinctTeams.map(e => <div key={e.team}>🪦 {e.team} — causa: {e.cause}</div>)}
+            : extinctTeams.map(e => {
+              const match = e.cause.match(/\[\[(.+?)\]\]/);
+              return <div key={e.team}>🪦 {e.team} — causa: {match
+                ? <>sterminato da <button onClick={() => setFocusTeam({ team: match[1], nonce: Date.now() })} style={{ background: 'none', border: 'none', color: '#facc15', textDecoration: 'underline', cursor: 'pointer', fontSize: 13, padding: 0 }}>{match[1]}</button></>
+                : e.cause}</div>;
+            })}
         </div>
       </div>
     </div>

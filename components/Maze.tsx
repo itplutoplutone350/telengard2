@@ -317,6 +317,7 @@ export default function Maze({ onEvent, focusTeam, onExtinct }: { onEvent?: (msg
   const openedDoorsRef = useRef(new Map<string, number>()); // porta -> turno di apertura: si richiude dopo 5 turni
   const [playerKeys, setPlayerKeys] = useState(0);
   const [extinctTeams, setExtinctTeams] = useState<{ team: string; cause: string }[]>([]);
+  const lastKillerRef = useRef(new Map<string, string>());
   const exit = useMemo<Pos>(() => ({ x: GW - 2, y: GH - 2 }), []);
   const viewRef = useRef<HTMLDivElement | null>(null);
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
@@ -986,7 +987,7 @@ export default function Maze({ onEvent, focusTeam, onExtinct }: { onEvent?: (msg
             setExtinctTeams(list => {
               const known = new Set(list.map(e => e.team));
               const next = [...list, ...extinct.filter(team => !known.has(team))
-                .map(team => ({ team, cause: 'sterminato nei combattimenti per il territorio' }))];
+                .map(team => ({ team, cause: lastKillerRef.current.get(team) ? `sterminato da [[${lastKillerRef.current.get(team)}]]` : 'sterminato nei combattimenti per il territorio' }))];
               onExtinct?.(next);
               return next;
             });
