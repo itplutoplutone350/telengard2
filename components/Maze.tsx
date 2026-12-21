@@ -296,9 +296,23 @@ export default function Maze({ onEvent, focusTeam, onExtinct }: { onEvent?: (msg
     while (xp >= threshold) { lvl++; threshold *= 2; }
     return lvl;
   };
+  // XP di team davvero assegnati (prima teamXpRef non veniva mai incrementato:
+  // livello sempre 1). Ritorna il messaggio di passaggio livello, se c'è.
+  const awardTeamXp = (team: string, amount: number): string | null => {
+    if (amount <= 0) return null;
+    const before = teamLevel(team);
+    teamXpRef.current.set(team, (teamXpRef.current.get(team) ?? 0) + amount);
+    const after = teamLevel(team);
+    return after > before ? `🏆 [[${team}]] raggiunge il livello team ${after} (${teamXpRef.current.get(team)} XP): +${after - 1} danni e +${after - 1} HP ai nuovi nati.` : null;
+  };
+  const chapterRef = useRef(1);
+  const lastDominantRef = useRef<{ team: string; band: number } | null>(null);
+  const storyRef = useRef<HTMLDivElement | null>(null);
+  const storyValueRef = useRef<string[]>([]);
   const [story, setStory] = useState<string[]>([
     'Capitolo I — Sei sceso nelle sale di mattoni rossi in cerca della Corona di Telengard. Le razze del dungeon si contendono le zone: sfrutta le loro guerre.',
-  ]); // ricchezza conquistata per team
+  ]);
+  useEffect(() => { storyValueRef.current = story; const el = storyRef.current; if (el) el.scrollTop = el.scrollHeight; }, [story]); // ricchezza conquistata per team
   const keysRef = useRef(new Map<string, number>()); // chiavi possedute per team: una si consuma a ogni porta aperta
   const openedDoorsRef = useRef(new Map<string, number>()); // porta -> turno di apertura: si richiude dopo 5 turni
   const [playerKeys, setPlayerKeys] = useState(0);
@@ -677,6 +691,10 @@ export default function Maze({ onEvent, focusTeam, onExtinct }: { onEvent?: (msg
           if (typeof s.charLevel === 'number') setCharLevel(s.charLevel);
           if (s.monsters) { monstersRef.current = s.monsters; setMonsters(s.monsters); }
           if (s.objects) { objectsRef.current = s.objects; setObjects(s.objects); }
+          if (s.teamXp) teamXpRef.current = new Map(Object.entries(s.teamXp));
+          if (Array.isArray(s.story) && s.story.length) setStory(s.story);
+          if (typeof s.chapter === 'number') chapterRef.current = s.chapter;
+          if (s.lastDominant) lastDominantRef.current = s.lastDominant;
           setMessage('💾 Partita ripresa da dove l\'avevi lasciata.');
         }
       }
@@ -688,6 +706,8 @@ export default function Maze({ onEvent, focusTeam, onExtinct }: { onEvent?: (msg
           grid, doors: Array.from(doors), player: playerRef.current,
           companions: companionsRef.current, hp, gold: goldRef.current,
           level, xp, charLevel, monsters: monstersRef.current, objects: objectsRef.current,
+          teamXp: Object.fromEntries(teamXpRef.current), story: storyValueRef.current,
+          chapter: chapterRef.current, lastDominant: lastDominantRef.current,
         }));
       } catch {}
     }, 5000);
@@ -795,8 +815,9 @@ export default function Maze({ onEvent, focusTeam, onExtinct }: { onEvent?: (msg
           const enemy = ms.find(o => o !== m && o.hp > 0 && o.group !== m.group &&
             Math.abs(o.pos.x - m.pos.x) + Math.abs(o.pos.y - m.pos.y) === 1);
           if (enemy && !fleeing.has(m.team)) {
-            const dmg = telengardMonsterDamage(m.rank, m.mlevel).damage;
+            const dmg = telengardMonsterDamage(m.rank, m.mlevel).damage + (teamLevel(m.team) - 1);
             enemy.hp -= dmg;
+            if (enemy.hp <= 0) { const up = awardTeamXp(m.team, enemy.mlevel * enemy.rank * 10); if (up) events.push(up); }
             const significant = enemy.hp <= 0 || m.rank >= 12 || enemy.rank >= 12 || dmg >= 8;
             if (significant) {
               events.push(enemy.hp <= 0
@@ -843,6 +864,7 @@ export default function Maze({ onEvent, focusTeam, onExtinct }: { onEvent?: (msg
             keysRef.current.set(m.team, Math.max(0, (keysRef.current.get(m.team) ?? 1) - 1));
             openedDoorsRef.current.set(`${pos.x},${pos.y}`, worldTurnRef.current);
             events.push(`🚪 [[${m.team}]] apre una porta con una chiave, che si consuma (ne restano ${keysRef.current.get(m.team)}).`);
+            { const up = awardTeamXp(m.team, 5); if (up) events.push(up); }
           }
           m.pos = pos;
         }
@@ -859,6 +881,7 @@ export default function Maze({ onEvent, focusTeam, onExtinct }: { onEvent?: (msg
             const collector = o.value ? ms.find(m => m.hp > 0 && m.pos.x === o.pos.x && m.pos.y === o.pos.y) : undefined;
             if (collector && o.value) {
               wealthRef.current.set(collector.team, (wealthRef.current.get(collector.team) ?? 0) + o.value);
+              { const up = awardTeamXp(collector.team, o.value); if (up) events.push(up); }
               if (o.value >= 50) events.push(`💎 [[${collector.team}]] conquista una gemma da ${o.value} oro! Ricchezza del team: ${wealthRef.current.get(collector.team)}.`);
               // Nuova vena altrove: senza ricambio i 115 tesori finiscono e la corsa alla ricchezza si spegne.
               if (ms.filter(m => m.hp > 0).length <= 260) {
@@ -924,7 +947,7 @@ export default function Maze({ onEvent, focusTeam, onExtinct }: { onEvent?: (msg
                 if (!spot) break;
                 occupied.add(`${spot.x},${spot.y}`);
                 // HP dalla formula del tipo, non dal genitore: altrimenti ogni generazione si indebolisce del 30%.
-                ms.push({ ...parent, pos: spot, hp: telengardMonsterHp(parent.rank, parent.mlevel) });
+                ms.push({ ...parent, pos: spot, hp: telengardMonsterHp(parent.rank, parent.mlevel) + (teamLevel(team) - 1) });
                 born++;
               }
               if (born) {
@@ -985,9 +1008,18 @@ export default function Maze({ onEvent, focusTeam, onExtinct }: { onEvent?: (msg
           if (!rising && !falling && !extinct.length) lines.push('È una tregua armata: ogni team presidia la sua zona, gli esploratori si osservano ai confini e nessuno osa ancora la guerra aperta.');
           say(lines.join('\n'));
           const totalPower = standings.reduce((s, x) => s + x.power, 0) || 1;
-          if (top.power / totalPower > 0.18) {
-            const chapter = `Capitolo ${eraRef.current + 1} — ${top.icon} ${top.team} domina il dungeon con ${top.count} ${top.race} (livello team ${teamLevel(top.team)}): le altre razze si ritirano nelle loro zone. La Corona sembra più lontana, ma ogni impero crea i suoi nemici.`;
-            setStory(prev => prev[prev.length - 1] === chapter ? prev : [...prev.slice(-9), chapter]);
+          const share = top.power / totalPower;
+          // Nuovo capitolo solo se cambia il dominante o la dominanza sale di
+          // fascia (18%, 27%, 36%...): prima, con la stessa dominanza, ne
+          // nasceva uno ogni 30 secondi con numero = era+1 (salti e spam).
+          const band = Math.floor(share / 0.09);
+          if (share > 0.18 && (!lastDominantRef.current || lastDominantRef.current.team !== top.team || band > lastDominantRef.current.band)) {
+            chapterRef.current += 1;
+            lastDominantRef.current = { team: top.team, band };
+            const chapter = `Capitolo ${chapterRef.current} — ${top.icon} ${top.team} domina il dungeon con ${top.count} ${top.race} (${Math.round(share * 100)}% della forza totale, livello team ${teamLevel(top.team)}): le altre razze si ritirano nelle loro zone. La Corona sembra più lontana, ma ogni impero crea i suoi nemici.`;
+            setStory(prev => [...prev.slice(-19), chapter]);
+          } else if (share <= 0.15) {
+            lastDominantRef.current = null; // dominanza finita: se torna, sarà un nuovo capitolo
           }
           chronicleRef.current = new Map(standings.map(s => [s.team, s.power]));
         }
@@ -1004,7 +1036,7 @@ export default function Maze({ onEvent, focusTeam, onExtinct }: { onEvent?: (msg
               const dmg = 2 + Math.floor(Math.random() * 5);
               enemy.hp -= dmg;
               c.hp -= Math.max(0, Math.floor(Math.random() * 3));
-              if (enemy.hp <= 0) { partyKilled = true; say(`🛡️ Un compagno della [[${PLAYER_TEAM}]] uccide ${enemy.icon} ${enemy.name}!`, 'info', true); }
+              if (enemy.hp <= 0) { partyKilled = true; say(`🛡️ Un compagno della [[${PLAYER_TEAM}]] uccide ${enemy.icon} ${enemy.name}!`, 'info', true); const up = awardTeamXp(PLAYER_TEAM, enemy.mlevel * enemy.rank * 10); if (up) say(up, 'info', true); }
             }
           }
           if (partyKilled) {
@@ -1100,6 +1132,7 @@ export default function Maze({ onEvent, focusTeam, onExtinct }: { onEvent?: (msg
                 setObjects(objectsRef.current);
                 goldRef.current += treasure.value;
                 setGold(g => g + treasure.value!);
+                { const up = awardTeamXp(PLAYER_TEAM, treasure.value); if (up) say(up, 'info', true); }
                 if (treasure.value >= 50) say(`💎 Un compagno della [[${PLAYER_TEAM}]] conquista una gemma da ${treasure.value} oro!`, 'info', true);
               }
             });
@@ -1167,6 +1200,7 @@ export default function Maze({ onEvent, focusTeam, onExtinct }: { onEvent?: (msg
       setPlayerKeys(keysRef.current.get(PLAYER_TEAM) ?? 0);
       openedDoorsRef.current.set(`${next.x},${next.y}`, worldTurnRef.current);
       say(`🗝️ Apri la porta: la chiave si consuma (ne restano ${keysRef.current.get(PLAYER_TEAM)}).`, 'info');
+      { const up = awardTeamXp(PLAYER_TEAM, 5); if (up) say(up, 'info'); }
     }
 
     const monster = monsters.find(m => m.pos.x === next.x && m.pos.y === next.y);
@@ -1194,6 +1228,7 @@ export default function Maze({ onEvent, focusTeam, onExtinct }: { onEvent?: (msg
         });
         const rest = monsters.filter(m => m !== monster);
         say(`${monster.icon} ${monster.name} (liv. ${monster.mlevel}) ucciso! +${gainedXp} XP, +${loot} oro, subiti ${counter} danni.`, 'info');
+        { const up = awardTeamXp(PLAYER_TEAM, gainedXp); if (up) say(up, 'info'); }
         followPlayer(next);
         monsterTurn(next, rest);
       } else {
@@ -1212,7 +1247,7 @@ export default function Maze({ onEvent, focusTeam, onExtinct }: { onEvent?: (msg
         objectsRef.current = [...objectsRef.current, { pos, icon: object.icon, value: object.icon === '💎' ? 50 + Math.floor(Math.random() * 100) : 10 + Math.floor(Math.random() * 40) }];
       }
       setObjects(objectsRef.current);
-      if (object.icon === '💰' || object.icon === '💎') { const g = object.value ?? 30; setGold(v => v + g); goldRef.current += g; say(`${object.icon} Tesoro conquistato: +${g} oro! La ricchezza fa crescere la Compagnia.`, 'info'); }
+      if (object.icon === '💰' || object.icon === '💎') { const g = object.value ?? 30; setGold(v => v + g); goldRef.current += g; say(`${object.icon} Tesoro conquistato: +${g} oro! La ricchezza fa crescere la Compagnia.`, 'info'); const up = awardTeamXp(PLAYER_TEAM, g); if (up) say(up, 'info'); }
       else if (object.icon === '🗝️') { keysRef.current.set(PLAYER_TEAM, (keysRef.current.get(PLAYER_TEAM) ?? 0) + 1); setPlayerKeys(keysRef.current.get(PLAYER_TEAM) ?? 0); say(`🗝️ Chiave presa (ora ne avete ${keysRef.current.get(PLAYER_TEAM)})! Ogni individuo della Compagnia può aprire una porta, poi la chiave si consuma.`, 'info'); }
       else if (object.icon === '🧪') { setPotions(p => p + 1); say('🧪 Pozione raccolta! Usala con Pozione (E).'); }
       else say(`${object.icon} Oggetto raccolto!`);
@@ -1247,8 +1282,8 @@ export default function Maze({ onEvent, focusTeam, onExtinct }: { onEvent?: (msg
     // senza 30+ messaggi separati che fanno saltare lo scroll riga per riga.
     say([
       `📋 Team nel labirinto (${rows.length + 1} team, ${monsters.length} mostri + la tua Compagnia):`,
-      `🧙 [[${PLAYER_TEAM}]] — razza Umani, ${companions.length + 1} individui (tu sei il capo)`,
-      ...rows.map(r => `${r.icon} [[${r.team}]] — razza ${r.race}, ${r.count} individui`),
+      `🧙 [[${PLAYER_TEAM}]] — razza Umani, ${companions.length + 1} individui (tu sei il capo) · livello team ${teamLevel(PLAYER_TEAM)} (${teamXpRef.current.get(PLAYER_TEAM) ?? 0} XP)`,
+      ...rows.map(r => `${r.icon} [[${r.team}]] — razza ${r.race}, ${r.count} individui · livello team ${teamLevel(r.team)} (${teamXpRef.current.get(r.team) ?? 0} XP)`),
     ].join('\n'), 'info');
   }, [monsters, companions]);
 
@@ -1302,7 +1337,7 @@ export default function Maze({ onEvent, focusTeam, onExtinct }: { onEvent?: (msg
       <div style={{ fontSize: 13, marginBottom: 8 }}>👥 Compagnia {companions.length + 1} · ❤️ HP {hp} · ⭐ Liv. {charLevel} ({xp} XP) · 💰 Oro {gold} · 🧪 {potions}{playerKeys > 0 ? ` · 🗝️×${playerKeys}` : ''}{defending ? ' · 🛡️' : ''}</div>
 
       {(() => {
-        return (<div style={{ background: '#1c1917', border: '1px solid #7f1d1d', borderRadius: 6, padding: '8px 10px', marginBottom: 8, fontSize: 13, color: '#fde68a', height: 72, overflowY: 'auto', lineHeight: '18px' }}>{story.map((s, idx) => <div key={idx}>📜 {s}</div>)}</div>);
+        return (<div ref={storyRef} style={{ background: '#1c1917', border: '1px solid #7f1d1d', borderRadius: 6, padding: '8px 10px', marginBottom: 8, fontSize: 13, color: '#fde68a', height: 72, overflowY: 'auto', lineHeight: '18px' }}>{story.map((s, idx) => <div key={idx}>📜 {s}</div>)}</div>);
       })()}
       <div style={{ border: '2px solid #374151', background: '#030712', lineHeight: 0 }}>
         <canvas ref={canvasRef} width={VIEW_W * CELL} height={VIEW_H * CELL}
