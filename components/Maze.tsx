@@ -85,82 +85,151 @@ function generateMaze(): { grid: boolean[][]; doors: Set<string> } {
     visited.add(`${nx},${ny}`);
     stack.push({ x: nx, y: ny });
   }
-  // Sale/stanze: rettangoli scavati nel labirinto
-  const roomCenters: Pos[] = [];
-  for (let r = 0; r < 140; r++) { // più stanze medie e piccole
-    const rw = 3 + Math.floor(Math.random() * 5); // stanze piccole/medie
+  // Stanze medie/piccole, distinte: niente sovrapposizioni (con 1 casella di
+  // distacco), altrimenti si fondono in un unico spazio aperto e le porte
+  // si aggirano sempre senza chiave.
+  type Room = { x: number; y: number; w: number; h: number };
+  const rooms: Room[] = [];
+  for (let attempt = 0; attempt < 800 && rooms.length < 140; attempt++) {
+    const rw = 3 + Math.floor(Math.random() * 5);
     const rh = 3 + Math.floor(Math.random() * 4);
     const rx = 1 + Math.floor(Math.random() * (GW - rw - 2));
     const ry = 1 + Math.floor(Math.random() * (GH - rh - 2));
+    if (rx <= 6 && ry <= 6) continue; // libera la zona di partenza
+    if (rooms.some(r => !(rx + rw + 1 <= r.x || r.x + r.w + 1 <= rx || ry + rh + 1 <= r.y || r.y + r.h + 1 <= ry))) continue;
+    rooms.push({ x: rx, y: ry, w: rw, h: rh });
     for (let y = ry; y < ry + rh; y++) for (let x = rx; x < rx + rw; x++) grid[y][x] = false;
-    roomCenters.push({ x: rx + Math.floor(rw / 2), y: ry + Math.floor(rh / 2) });
   }
-  // Qualche apertura extra per creare giri alternativi
-  for (let i = 0; i < 260; i++) { // meno tortuoso: più aperture e giri alternativi
+  // Aperture extra per giri alternativi: labirinto meno tortuoso.
+  for (let i = 0; i < 260; i++) {
     const x = 1 + Math.floor(Math.random() * (GW - 2));
     const y = 1 + Math.floor(Math.random() * (GH - 2));
     if ((x % 2 === 0) !== (y % 2 === 0)) grid[y][x] = false;
   }
-  // Ripara eventuali zone chiuse: finché esiste pavimento non raggiungibile da (1,1),
-  // apri il muro che lo separa dalla zona raggiungibile.
-  for (let guard = 0; guard < 500; guard++) {
-    const seen = new Set<string>(['1,1']);
-    const queue: Pos[] = [{ x: 1, y: 1 }];
-    while (queue.length) {
-      const c = queue.pop()!;
-      for (const d of dirs) {
-        const nx = c.x + d.dx, ny = c.y + d.dy;
-        if (nx >= 0 && nx < GW && ny >= 0 && ny < GH && !grid[ny][nx] && !seen.has(`${nx},${ny}`)) {
-          seen.add(`${nx},${ny}`); queue.push({ x: nx, y: ny });
-        }
+  const doors = new Set<string>();
+  // Una stanza su quattro è chiusa davvero: le caselle di bordo che confinano con
+  // l'esterno diventano muro, tranne al massimo 2 ingressi con porta. Senza
+  // chiave non si entra (e non si aggira la porta dalla casella accanto).
+  rooms.forEach((room, idx) => {
+    if (idx % 4 !== 0) return;
+    const boundary: Pos[] = [];
+    for (let y = room.y; y < room.y + room.h; y++) {
+      for (let x = room.x; x < room.x + room.w; x++) {
+        const touchesOutside = dirs.some(d => {
+          const nx = x + d.dx, ny = y + d.dy;
+          const inside = nx >= room.x && nx < room.x + room.w && ny >= room.y && ny < room.y + room.h;
+          return !inside && nx >= 0 && nx < GW && ny >= 0 && ny < GH && !grid[ny][nx];
+        });
+        if (touchesOutside) boundary.push({ x, y });
       }
     }
-    let fixed = false;
-    for (let y = 1; y < GH - 1 && !fixed; y++) {
-      for (let x = 1; x < GW - 1 && !fixed; x++) {
-        if (!grid[y][x] && !seen.has(`${x},${y}`)) {
-          // cerca un muro adiacente che confina con la zona raggiungibile e aprilo
+    for (let i = boundary.length - 1; i > 0; i--) {
+      const j = Math.floor(Math.random() * (i + 1));
+      [boundary[i], boundary[j]] = [boundary[j], boundary[i]];
+    }
+    boundary.forEach((cell, i) => {
+      if (i < 2) doors.add(`${cell.x},${cell.y}`);
+      else grid[cell.y][cell.x] = true;
+    });
+  });
+  // Ripara eventuali zone isolate: apri il muro che le separa dalla zona
+  // raggiungibile, ma come porta chiusa, così restano zone da chiave.
+  // BFS su indici interi: la generazione deve restare rapida anche su mobile.
+  const bfsFromStart = (blockedDoors: boolean): Uint8Array => {
+    const seen = new Uint8Array(GW * GH);
+    const queue = new Int32Array(GW * GH);
+    let head = 0, tail = 0;
+    seen[GW + 1] = 1; queue[tail++] = GW + 1;
+    while (head < tail) {
+      const cur = queue[head++];
+      const cx = cur % GW, cy = Math.floor(cur / GW);
+      for (const d of dirs) {
+        const nx = cx + d.dx, ny = cy + d.dy;
+        if (nx < 0 || nx >= GW || ny < 0 || ny >= GH) continue;
+        const ni = ny * GW + nx;
+        if (seen[ni] || grid[ny][nx]) continue;
+        if (blockedDoors && doors.has(`${nx},${ny}`)) continue;
+        seen[ni] = 1; queue[tail++] = ni;
+      }
+    }
+    return seen;
+  };
+  {
+    const seen = bfsFromStart(false);
+    const assigned = new Uint8Array(GW * GH);
+    const components: number[][] = [];
+    for (let y = 1; y < GH - 1; y++) {
+      for (let x = 1; x < GW - 1; x++) {
+        const start = y * GW + x;
+        if (grid[y][x] || seen[start] || assigned[start]) continue;
+        const comp: number[] = [];
+        const queue = [start]; assigned[start] = 1;
+        while (queue.length) {
+          const cur = queue.pop()!; comp.push(cur);
+          const cx = cur % GW, cy = Math.floor(cur / GW);
           for (const d of dirs) {
-            const wx = x + d.dx, wy = y + d.dy;
-            const bx = x + d.dx * 2, by = y + d.dy * 2;
-            if (bx >= 0 && bx < GW && by >= 0 && by < GH && grid[wy][wx] && seen.has(`${bx},${by}`)) {
-              grid[wy][wx] = false; fixed = true; break;
+            const nx = cx + d.dx, ny = cy + d.dy, ni = ny * GW + nx;
+            if (nx > 0 && nx < GW - 1 && ny > 0 && ny < GH - 1 && !grid[ny][nx] && !seen[ni] && !assigned[ni]) {
+              assigned[ni] = 1; queue.push(ni);
             }
           }
-          if (!fixed) { grid[y][x] = true; fixed = true; } // pavimento isolato: diventa muro
         }
+        components.push(comp);
       }
     }
-    if (!fixed) break;
-  }
-  // Porte: almeno una per stanza, sul perimetro dove la stanza confina con un corridoio.
-  const doors = new Set<string>();
-  for (const c of roomCenters) {
-    // cammina dal centro in 4 direzioni finché trovi il bordo della stanza
-    const candidates: Pos[] = [];
-    for (const d of dirs) {
-      let x = c.x, y = c.y;
-      while (x > 1 && x < GW - 2 && y > 1 && y < GH - 2 && !grid[y + d.dy][x + d.dx]) { x += d.dx; y += d.dy; }
-      // casella di bordo: se oltre il muro c'è pavimento, è un buon ingresso
-      const wx = x + d.dx, wy = y + d.dy, bx = x + d.dx * 2, by = y + d.dy * 2;
-      if (bx > 0 && bx < GW - 1 && by > 0 && by < GH - 1 && grid[wy][wx] && !grid[by][bx]) {
-        grid[wy][wx] = false;
-        candidates.push({ x: wx, y: wy });
-      } else if (!grid[wy][wx]) {
-        candidates.push({ x: wx, y: wy });
+    let pending = components;
+    for (let pass = 0; pass < 10 && pending.length; pass++) {
+      const still: number[][] = [];
+      for (const comp of pending) {
+        let opened = false;
+        for (const cur of comp) {
+          const cx = cur % GW, cy = Math.floor(cur / GW);
+          for (const d of dirs) {
+            const wx = cx + d.dx, wy = cy + d.dy, bx = cx + d.dx * 2, by = cy + d.dy * 2;
+            if (bx >= 0 && bx < GW && by >= 0 && by < GH && grid[wy][wx] && seen[by * GW + bx]) {
+              grid[wy][wx] = false; doors.add(`${wx},${wy}`); opened = true; break;
+            }
+          }
+          if (opened) break;
+        }
+        if (opened) for (const cur of comp) seen[cur] = 1;
+        else still.push(comp);
       }
+      if (still.length === pending.length) {
+        // Nessuna apertura verso la zona raggiungibile: pavimento isolato, diventa muro.
+        for (const comp of still) for (const cur of comp) grid[Math.floor(cur / GW)][cur % GW] = true;
+        break;
+      }
+      pending = still;
     }
-    // Più porte per stanza: tutte le candidate, almeno una garantita se esiste
-    for (const door of candidates) doors.add(`${door.x},${door.y}`);
   }
-  // Altre porte chiuse nei corridoi: passaggi stretti con muri ai lati opposti
-  for (let i = 0; i < 4000 && doors.size < 350; i++) {
+  // Porte chiuse nei corridoi stretti, con un tetto totale più basso e mai
+  // vicino alla partenza.
+  for (let i = 0; i < 4000 && doors.size < 140; i++) {
     const x = 1 + Math.floor(Math.random() * (GW - 2));
     const y = 1 + Math.floor(Math.random() * (GH - 2));
-    if (grid[y][x]) continue;
+    if (grid[y][x] || Math.abs(x - 1) + Math.abs(y - 1) < 10) continue;
     const vertical = grid[y][x - 1] && grid[y][x + 1] && !grid[y - 1][x] && !grid[y + 1][x];
     const horizontal = grid[y - 1][x] && grid[y + 1][x] && !grid[y][x - 1] && !grid[y][x + 1];
     if (vertical || horizontal) doors.add(`${x},${y}`);
+  }
+  // Garanzia di esplorazione: senza chiavi deve essere raggiungibile almeno
+  // il 40% del pavimento (lì nascono le chiavi). Se le porte chiudono troppo,
+  // togli qualche porta di frontiera finché la zona si apre.
+  const floorTotal = grid.reduce((sum, row) => sum + row.filter(cell => !cell).length, 0);
+  for (let guard = 0; guard < 40; guard++) {
+    const seen = bfsFromStart(true);
+    let reached = 0;
+    for (let i = 0; i < seen.length; i++) reached += seen[i];
+    if (reached >= floorTotal * 0.4) break;
+    const frontier = Array.from(doors).filter(key => {
+      const [x, y] = key.split(',').map(Number);
+      return dirs.some(d => seen[(y + d.dy) * GW + (x + d.dx)]);
+    });
+    if (!frontier.length) break;
+    for (let i = 0; i < Math.min(5, frontier.length); i++) {
+      doors.delete(frontier[Math.floor(Math.random() * frontier.length)]);
+    }
   }
   return { grid, doors };
 }
@@ -173,9 +242,9 @@ function teamColors(team: string): { wall: string; wallDark: string; road: strin
   for (let i = 0; i < team.length; i++) h = (h * 31 + team.charCodeAt(i)) % 360;
   return {
     // Un solo colore per team: strada chiara, muri stessa tinta più scura
-    wall: `hsl(${h}, 70%, 32%)`,
-    wallDark: `hsl(${h}, 70%, 24%)`,
-    road: `hsl(${h}, 70%, 52%)`,
+    wall: `hsl(${h}, 38%, 34%)`,
+    wallDark: `hsl(${h}, 38%, 26%)`,
+    road: `hsl(${h}, 38%, 50%)`,
   };
 }
 function teamName(): string {
@@ -244,12 +313,14 @@ export default function Maze({ onEvent, focusTeam, onExtinct }: { onEvent?: (msg
   useEffect(() => {
     if (!focusTeam) return;
     if (focusTeam.team === PLAYER_TEAM) {
+      setZoom(0.7);
       setPan({ x: 0, y: 0 });
       say(`🎯 Mappa focalizzata su 🧙 [[${PLAYER_TEAM}]]: siete ${companionsRef.current.length + 1} in tutto, tu compreso, intorno a (${player.x}, ${player.y}).`, 'info');
       return;
     }
     const member = monstersRef.current.find(m => m.team === focusTeam.team);
     if (!member) { say(`Il team ${focusTeam.team} non esiste più nel labirinto.`, 'info'); return; }
+    setZoom(0.7); // zoom per vedere tutta la zona del team
     setPan({ x: member.home.x - player.x, y: member.home.y - player.y });
     say(`🎯 Mappa focalizzata su ${member.icon} ${member.team}: zona intorno alla loro base (${member.home.x}, ${member.home.y}). Muoviti per ricentrare su di te.`, 'info');
   }, [focusTeam]);
