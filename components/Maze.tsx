@@ -826,7 +826,7 @@ export default function Maze({ onEvent, focusTeam, onExtinct, onReset }: { onEve
           if (enemy && !fleeing.has(m.team)) {
             const dmg = telengardMonsterDamage(m.rank, m.mlevel).damage + (teamLevel(m.team) - 1);
             enemy.hp -= dmg;
-            if (enemy.hp <= 0) { const up = awardTeamXp(m.team, enemy.mlevel * enemy.rank * 10); if (up) events.push(up); }
+            if (enemy.hp <= 0) { lastKillerRef.current.set(enemy.team, m.team); const up = awardTeamXp(m.team, enemy.mlevel * enemy.rank * 10); if (up) events.push(up); }
             const significant = enemy.hp <= 0 || m.rank >= 12 || enemy.rank >= 12 || dmg >= 8;
             if (significant) {
               events.push(enemy.hp <= 0
@@ -1045,7 +1045,7 @@ export default function Maze({ onEvent, focusTeam, onExtinct, onReset }: { onEve
               const dmg = 2 + Math.floor(Math.random() * 5);
               enemy.hp -= dmg;
               c.hp -= Math.max(0, Math.floor(Math.random() * 3));
-              if (enemy.hp <= 0) { partyKilled = true; say(`🛡️ Un compagno della [[${PLAYER_TEAM}]] uccide ${enemy.icon} ${enemy.name}!`, 'info', true); const up = awardTeamXp(PLAYER_TEAM, enemy.mlevel * enemy.rank * 10); if (up) say(up, 'info', true); }
+              if (enemy.hp <= 0) { lastKillerRef.current.set(enemy.team, PLAYER_TEAM); partyKilled = true; say(`🛡️ Un compagno della [[${PLAYER_TEAM}]] uccide ${enemy.icon} ${enemy.name}!`, 'info', true); const up = awardTeamXp(PLAYER_TEAM, enemy.mlevel * enemy.rank * 10); if (up) say(up, 'info', true); }
             }
           }
           if (partyKilled) {
