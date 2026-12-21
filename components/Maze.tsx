@@ -1384,6 +1384,9 @@ export default function Maze({ onEvent, focusTeam, onExtinct, onReset }: { onEve
       {(() => {
         return (<div ref={storyRef} style={{ background: '#1c1917', border: '1px solid #7f1d1d', borderRadius: 6, padding: '8px 10px', marginBottom: 8, fontSize: 13, color: '#fde68a', height: 72, overflowY: 'auto', lineHeight: '18px' }}>{story.map((s, idx) => <div key={idx}>📜 {s}</div>)}</div>);
       })()}
+      <div style={{ textAlign: 'right', marginBottom: 4 }}>
+        <span style={{ display: 'inline-block', background: '#1c1917', border: '1px solid #7f1d1d', borderRadius: 6, padding: '2px 10px', fontSize: 15, color: '#fde68a', fontWeight: 'bold' }}>{era}</span>
+      </div>
       <div style={{ border: '2px solid #374151', background: '#030712', lineHeight: 0 }}>
         <canvas ref={canvasRef} width={VIEW_W * CELL} height={VIEW_H * CELL}
           onClick={onCanvasClick}
@@ -1417,9 +1420,6 @@ export default function Maze({ onEvent, focusTeam, onExtinct, onReset }: { onEve
       </div>
       <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 56px)', gap: 6, justifyContent: 'center', marginTop: 8 }}>
         <span />
-        <div style={{ width: '100%', textAlign: 'center' }}>
-          <span style={{ display: 'inline-block', background: '#1c1917', border: '1px solid #7f1d1d', borderRadius: 6, padding: '4px 12px', fontSize: 13, color: '#fde68a' }}>⏳ Ere trascorse: {era}</span>
-        </div>
         <button style={btn} onClick={() => move(0, -1)} aria-label="Nord">⬆️</button>
         <span />
         <button style={btn} onClick={() => move(-1, 0)} aria-label="Ovest">⬅️</button>
