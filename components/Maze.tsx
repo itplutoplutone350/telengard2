@@ -172,10 +172,16 @@ function teamColors(team: string): { wall: string; wallDark: string; road: strin
   let h = 0;
   for (let i = 0; i < team.length; i++) h = (h * 31 + team.charCodeAt(i)) % 360;
   return {
-    // Due colori il più possibile diversi: complementari sul cerchio cromatico
-    wall: `hsl(${h}, 75%, 42%)`,
-    wallDark: `hsl(${h}, 75%, 30%)`,
-    road: `hsl(${(h + 180) % 360}, 65%, 38%)`,
+    // Due colori il più possibile diversi: complementari sul cerchio
+    // cromatico E opposti in luminosità (muro scuro, strada chiara).
+    // Prima erano entrambi a luminosità ~40%: vibravano e, quando la tinta
+    // coincideva col rosso dei muri default o col blu delle strade default,
+    // la zona rivendicata sembrava non rivendicata. Ora anche a parità di
+    // tinta la zona si distingue dai default (#dc2626 / #3b82f6) e le
+    // icone risaltano sulla strada chiara.
+    wall: `hsl(${h}, 80%, 33%)`,
+    wallDark: `hsl(${h}, 80%, 22%)`,
+    road: `hsl(${(h + 180) % 360}, 65%, 78%)`,
   };
 }
 function teamName(): string {
@@ -223,6 +229,8 @@ export default function Maze({ onEvent, focusTeam }: { onEvent?: (msg: string, c
   const keysRef = useRef(new Map<string, number>()); // chiavi possedute per team: una si consuma a ogni porta aperta
   const openedDoorsRef = useRef(new Map<string, number>()); // porta -> turno di apertura: si richiude dopo 5 turni
   const [playerKeys, setPlayerKeys] = useState(0);
+  const [extinctTeams, setExtinctTeams] = useState<{ team: string; cause: string }[]>([]);
+  const knownTeamsRef = useRef(new Set<string>());
   const exit = useMemo<Pos>(() => ({ x: GW - 2, y: GH - 2 }), []);
   const viewRef = useRef<HTMLDivElement | null>(null);
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
@@ -330,7 +338,7 @@ export default function Maze({ onEvent, focusTeam }: { onEvent?: (msg: string, c
           ctx.moveTo(px + (CELL * 3) / 4, py + CELL / 2); ctx.lineTo(px + (CELL * 3) / 4, py + CELL);
           ctx.stroke();
         } else {
-          ctx.fillStyle = doors.has(`${x},${y}`) ? '#451a03' : colors ? colors.road : '#3b82f6';
+          ctx.fillStyle = doors.has(`${x},${y}`) ? '#451a03' : colors ? colors.road : '#1e40af';
           ctx.fillRect(px, py, CELL, CELL);
         }
       }
@@ -554,8 +562,8 @@ export default function Maze({ onEvent, focusTeam }: { onEvent?: (msg: string, c
       const mlevel = telengardMonsterLevel(level);
       const hp = telengardMonsterHp(rank, mlevel);
       next = [...next, { pos, icon: type.icon, hp, name: type.name, rank, mlevel, undead: type.undead, special: type.special, revealed: true, home: pos, group: type.name, team: `${type.name} — ${teamName()}` }];
-      // Nessun avviso a priori: lo scopri solo avvicinandoti
-      say(`${type.icon} Un ${type.name} entra nel labirinto!`);
+      // Nessun avviso a priori: lo scopri solo avvicinandoti.
+      // Niente annunci di generazione di nuovi mostri negli eventi principali.
     }
     next = next.map(m => {
       const dist = Math.abs(m.pos.x - playerPos.x) + Math.abs(m.pos.y - playerPos.y);
@@ -627,7 +635,6 @@ export default function Maze({ onEvent, focusTeam }: { onEvent?: (msg: string, c
       }
       {
         const events: string[] = [];
-        const births: string[] = [];
         let ms = monstersRef.current.map(m => ({ ...m }));
         // Attrazione vera, non a distanza di Manhattan: prima un tesoro o un
         // rivale oltre un muro attirava lo stesso, e il mostro oscillava
@@ -798,7 +805,7 @@ export default function Maze({ onEvent, focusTeam }: { onEvent?: (msg: string, c
             const keep = new Set([...treasures].sort(() => Math.random() - 0.5).slice(0, 120));
             objectsRef.current = objectsRef.current.filter(o => !o.value || keep.has(o));
             setObjects([...objectsRef.current]);
-            events.push(`⚖️ La popolazione del dungeon è cresciuta troppo (${ms.filter(m => m.hp > 0).length} mostri): le vene d'oro si assottigliano, la riproduzione rallenta.`);
+            events.push(`⚖️ La popolazione del dungeon è cresciuta troppo (${ms.filter(m => m.hp > 0).length} mostri): le vene d'oro si assottigliano.`);
           }
         }
         if (turn % 5 === 0) {
@@ -848,14 +855,13 @@ export default function Maze({ onEvent, focusTeam }: { onEvent?: (msg: string, c
               }
               if (born) {
                 wealthRef.current.set(team, Math.max(0, wealth - (overpopulated ? born : born - 1) * 80));
-                births.push(born > 1 ? `${team} (+${born}, ricchezza ${wealth})` : team);
               }
             }
           }
         }
         monstersRef.current = ms;
         setMonsters(ms);
-        if (false && births.length) events.push(`🐣 Riproduzione: ${births.length} team generano nuovi membri (${births.slice(0, 4).join('; ')}${births.length > 4 ? '; …' : ''}).`);
+        // Niente annunci di generazione di nuovi mostri negli eventi principali.
         for (const e of events.slice(0, 5)) say(e);
         if (events.length > 5) say(`…e altri ${events.length - 5} eventi nel labirinto.`);
 
@@ -878,13 +884,20 @@ export default function Maze({ onEvent, focusTeam }: { onEvent?: (msg: string, c
           const falling = standings.filter(s => prev.has(s.team) && s.power < (prev.get(s.team) ?? 0) * 0.85)
             .sort((a, b) => a.power - b.power)[0];
           const extinct = Array.from(prev.keys()).filter(team => !byTeam.has(team));
+          if (extinct.length) {
+            setExtinctTeams(list => {
+              const known = new Set(list.map(e => e.team));
+              return [...list, ...extinct.filter(team => !known.has(team))
+                .map(team => ({ team, cause: 'sterminato nei combattimenti per il territorio' }))];
+            });
+          }
           const top = standings[0];
           const second = standings[1];
           const struggling = standings.filter(s => s.count <= 2 || s.avgHp < 5).slice(-2);
           const lines: string[] = [];
           lines.push(`📜 Cronaca del dungeon — Era ${eraRef.current}. Nel labirinto vivono ${ms.length} mostri in ${standings.length} team, e le zone colorate raccontano chi comanda.`);
           lines.push(`A prevalere sono ${top.icon} [[${top.team}]] (ricchezza conquistata: ${wealthRef.current.get(top.team) ?? 0} oro): ${top.count} ${top.race} tengono la zona più forte del dungeon${second ? `, seguiti da ${second.icon} [[${second.team}]] (${second.count} individui)` : ''}. Chi attraversa i loro territori lo fa a proprio rischio.`);
-          if (rising) lines.push(`In ascesa ${rising.icon} [[${rising.team}]]: nascite e vittorie ne hanno accresciuto la forza, e gli esploratori spingono i confini sempre più lontano dalla base.`);
+          if (rising) lines.push(`In ascesa ${rising.icon} [[${rising.team}]]: vittorie e conquiste ne hanno accresciuto la forza, e gli esploratori spingono i confini sempre più lontano dalla base.`);
           if (falling) lines.push(`In declino ${falling.icon} [[${falling.team}]]: le perdite si fanno sentire e la zona si restringe; se i nemici premono ancora, potrebbe essere costretto a fuggire.`);
           if (struggling.length) lines.push(`In difficoltà ${struggling.map(s => `${s.icon} [[${s.team}]] (${s.count} rimasti)`).join(' e ')}: pochi, feriti, aggrappati alla loro zona.`);
           if (extinct.length) lines.push(`☠️ Scomparsi dalla storia: ${extinct.join('; ')}. Le loro zone, ormai senza padroni, saranno contese dai vicini.`);
@@ -1203,7 +1216,9 @@ export default function Maze({ onEvent, focusTeam }: { onEvent?: (msg: string, c
       </div>
       {/* Statistiche del mondo SOPRA quelle del tuo team, su righe separate:
           nella stessa riga flex si mescolavano e su schermo stretto l'ordine cambiava. */}
-      <div style={{ fontSize: 13, color: '#93c5fd', marginBottom: 14 }}>🌍 Mondo · Popolazione {monsters.length + companions.length + 1} · Team {new Set(monsters.map(m => m.team)).size + 1} · Mostri {monsters.length}</div>
+      <div style={{ fontSize: 13, color: '#93c5fd' }}>🌍 Mondo · Popolazione {monsters.length + companions.length + 1} · Team {new Set(monsters.map(m => m.team)).size + 1} · Mostri {monsters.length}</div>
+      {/* Riga vuota vera tra statistiche globali e quelle del tuo team */}
+      <div style={{ height: 18 }} />
       <div style={{ fontSize: 13, marginBottom: 8 }}>👥 Compagnia {companions.length + 1} · ❤️ HP {hp} · ⭐ Liv. {charLevel} ({xp} XP) · 💰 Oro {gold} · 🧪 {potions}{playerKeys > 0 ? ` · 🗝️×${playerKeys}` : ''}{defending ? ' · 🛡️' : ''}</div>
 
       {(() => {
@@ -1266,6 +1281,12 @@ export default function Maze({ onEvent, focusTeam }: { onEvent?: (msg: string, c
         <button style={{ ...btn, fontSize: 14 }} onClick={drinkPotion}>🧪 Pozione (E)</button>
         <button style={{ ...btn, fontSize: 14 }} onClick={flee}>🏃 Fuggi (R)</button>
         <button style={{ ...btn, fontSize: 14 }} onClick={listTeams}>📋 Elenco team (L)</button>
+      </div>
+      <div style={{ background: '#111827', border: '1px solid #374151', borderRadius: 6, padding: '8px 10px', marginTop: 10, fontSize: 13, maxHeight: 140, overflowY: 'auto' }}>
+        <strong>🪦 Team deceduti</strong>
+        {extinctTeams.length === 0
+          ? <div style={{ color: '#9ca3af' }}>Nessun team estinto finora.</div>
+          : extinctTeams.map(e => <div key={e.team}>🪦 {e.team} — causa: {e.cause}</div>)}
       </div>
       <div style={{ textAlign: 'center', fontSize: 12, color: '#9ca3af', marginTop: 6 }}>
         STR {stats.str} INT {stats.int} WIS {stats.wis} CON {stats.con} DEX {stats.dex} CHA {stats.cha} · Movimento frecce/WASD · ⚔️ F · 🛡️ Q · 🧪 E · 🏃 R
