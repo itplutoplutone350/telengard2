@@ -1417,6 +1417,9 @@ export default function Maze({ onEvent, focusTeam, onExtinct, onReset }: { onEve
       </div>
       <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 56px)', gap: 6, justifyContent: 'center', marginTop: 8 }}>
         <span />
+        <div style={{ width: '100%', textAlign: 'center' }}>
+          <span style={{ display: 'inline-block', background: '#1c1917', border: '1px solid #7f1d1d', borderRadius: 6, padding: '4px 12px', fontSize: 13, color: '#fde68a' }}>⏳ Ere trascorse: {era}</span>
+        </div>
         <button style={btn} onClick={() => move(0, -1)} aria-label="Nord">⬆️</button>
         <span />
         <button style={btn} onClick={() => move(-1, 0)} aria-label="Ovest">⬅️</button>
