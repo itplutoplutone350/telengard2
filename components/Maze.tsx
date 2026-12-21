@@ -317,7 +317,22 @@ export default function Maze({ onEvent, focusTeam, onExtinct, onReset }: { onEve
   const openedDoorsRef = useRef(new Map<string, number>()); // porta -> turno di apertura: si richiude dopo 5 turni
   const [playerKeys, setPlayerKeys] = useState(0);
   const [extinctTeams, setExtinctTeams] = useState<{ team: string; cause: string }[]>([]);
+  const extinctRef = useRef<{ team: string; cause: string }[]>([]);
   const lastKillerRef = useRef(new Map<string, string>());
+  // Registra subito l'estinzione quando muore l'ultimo membro, con il team
+  // responsabile come link [[...]]: prima si scopriva solo alla Cronaca
+  // (ogni 6 turni, confrontando con la precedente), così i team estinti
+  // prima della prima Cronaca o nati e morti tra due Cronache si perdevano,
+  // e se l'ultimo colpo era del capo in persona il responsabile restava
+  // quello di un'uccisione precedente (o la frase generica).
+  const recordKill = (victimTeam: string, killerTeam: string, survivors: boolean) => {
+    lastKillerRef.current.set(victimTeam, killerTeam);
+    if (survivors || extinctRef.current.some(e => e.team === victimTeam)) return;
+    const next = [...extinctRef.current, { team: victimTeam, cause: `sterminato da [[${killerTeam}]]` }];
+    extinctRef.current = next;
+    setExtinctTeams(next);
+    onExtinct?.(next);
+  };
   const exit = useMemo<Pos>(() => ({ x: GW - 2, y: GH - 2 }), []);
   const viewRef = useRef<HTMLDivElement | null>(null);
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
@@ -700,6 +715,8 @@ export default function Maze({ onEvent, focusTeam, onExtinct, onReset }: { onEve
           if (s.monsters) { monstersRef.current = s.monsters; setMonsters(s.monsters); }
           if (s.objects) { objectsRef.current = s.objects; setObjects(s.objects); }
           if (s.teamXp) teamXpRef.current = new Map(Object.entries(s.teamXp));
+          if (Array.isArray(s.extinctTeams)) { extinctRef.current = s.extinctTeams; setExtinctTeams(s.extinctTeams); onExtinct?.(s.extinctTeams); }
+          if (s.lastKiller) lastKillerRef.current = new Map(Object.entries(s.lastKiller));
           if (Array.isArray(s.story) && s.story.length) setStory(s.story);
           if (typeof s.chapter === 'number') chapterRef.current = s.chapter;
           if (s.lastDominant) lastDominantRef.current = s.lastDominant;
@@ -715,7 +732,8 @@ export default function Maze({ onEvent, focusTeam, onExtinct, onReset }: { onEve
           grid: cur.grid, doors: Array.from(cur.doors), player: playerRef.current,
           companions: companionsRef.current, hp: cur.hp, gold: goldRef.current,
           level: cur.level, xp: cur.xp, charLevel: charLevelRef.current, potions: cur.potions, playerKeys: cur.playerKeys, monsters: monstersRef.current, objects: objectsRef.current,
-          teamXp: Object.fromEntries(teamXpRef.current), story: storyValueRef.current,
+          teamXp: Object.fromEntries(teamXpRef.current), extinctTeams: extinctRef.current,
+          lastKiller: Object.fromEntries(lastKillerRef.current), story: storyValueRef.current,
           chapter: chapterRef.current, lastDominant: lastDominantRef.current,
         }));
       } catch {}
@@ -826,7 +844,7 @@ export default function Maze({ onEvent, focusTeam, onExtinct, onReset }: { onEve
           if (enemy && !fleeing.has(m.team)) {
             const dmg = telengardMonsterDamage(m.rank, m.mlevel).damage + (teamLevel(m.team) - 1);
             enemy.hp -= dmg;
-            if (enemy.hp <= 0) { lastKillerRef.current.set(enemy.team, m.team); const up = awardTeamXp(m.team, enemy.mlevel * enemy.rank * 10); if (up) events.push(up); }
+            if (enemy.hp <= 0) { recordKill(enemy.team, m.team, ms.some(o => o !== enemy && o.team === enemy.team && o.hp > 0)); const up = awardTeamXp(m.team, enemy.mlevel * enemy.rank * 10); if (up) events.push(up); }
             const significant = enemy.hp <= 0 || m.rank >= 12 || enemy.rank >= 12 || dmg >= 8;
             if (significant) {
               events.push(enemy.hp <= 0
@@ -992,13 +1010,14 @@ export default function Maze({ onEvent, focusTeam, onExtinct, onReset }: { onEve
             .sort((a, b) => a.power - b.power)[0];
           const extinct = Array.from(prev.keys()).filter(team => !byTeam.has(team));
           if (extinct.length) {
-            setExtinctTeams(list => {
-              const known = new Set(list.map(e => e.team));
-              const next = [...list, ...extinct.filter(team => !known.has(team))
-                .map(team => ({ team, cause: lastKillerRef.current.get(team) ? `sterminato da [[${lastKillerRef.current.get(team)}]]` : 'sterminato nei combattimenti per il territorio' }))];
+            const known = new Set(extinctRef.current.map(e => e.team));
+            const next = [...extinctRef.current, ...extinct.filter(team => !known.has(team))
+              .map(team => ({ team, cause: lastKillerRef.current.get(team) ? `sterminato da [[${lastKillerRef.current.get(team)}]]` : 'sterminato nei combattimenti per il territorio' }))];
+            if (next.length !== extinctRef.current.length) {
+              extinctRef.current = next;
+              setExtinctTeams(next);
               onExtinct?.(next);
-              return next;
-            });
+            }
           }
           const top = standings[0];
           const second = standings[1];
@@ -1045,7 +1064,7 @@ export default function Maze({ onEvent, focusTeam, onExtinct, onReset }: { onEve
               const dmg = 2 + Math.floor(Math.random() * 5);
               enemy.hp -= dmg;
               c.hp -= Math.max(0, Math.floor(Math.random() * 3));
-              if (enemy.hp <= 0) { lastKillerRef.current.set(enemy.team, PLAYER_TEAM); partyKilled = true; say(`🛡️ Un compagno della [[${PLAYER_TEAM}]] uccide ${enemy.icon} ${enemy.name}!`, 'info', true); const up = awardTeamXp(PLAYER_TEAM, enemy.mlevel * enemy.rank * 10); if (up) say(up, 'info', true); }
+              if (enemy.hp <= 0) { recordKill(enemy.team, PLAYER_TEAM, ms.some(o => o !== enemy && o.team === enemy.team && o.hp > 0)); partyKilled = true; say(`🛡️ Un compagno della [[${PLAYER_TEAM}]] uccide ${enemy.icon} ${enemy.name}!`, 'info', true); const up = awardTeamXp(PLAYER_TEAM, enemy.mlevel * enemy.rank * 10); if (up) say(up, 'info', true); }
             }
           }
           if (partyKilled) {
@@ -1226,6 +1245,7 @@ export default function Maze({ onEvent, focusTeam, onExtinct, onReset }: { onEve
       setDefending(false);
       setHp(h => Math.max(0, h - counter));
       if (monster.hp - dmg <= 0) {
+        recordKill(monster.team, PLAYER_TEAM, monsters.some(m => m !== monster && m.team === monster.team && m.hp > 0));
         const loot = Math.floor(Math.random() * 20 * monster.rank);
         const gainedXp = monster.mlevel * monster.rank * 10; // formula Telengard: livello × rango × 10
         setGold(g => g + loot);
@@ -1340,7 +1360,7 @@ export default function Maze({ onEvent, focusTeam, onExtinct, onReset }: { onEve
         <strong>🗺️ Labirinto — Livello {level} <span style={{color:'#9ca3af',fontSize:11}}>(finestra scorrevole v4)</span></strong>
         <button onClick={() => { localStorage.removeItem('telengard2-save'); setSavedMaze(null); setSeed(s => s + 1); setHp(20); setPlayer({ x: 1, y: 1 }); updateCompanions(Array.from({ length: 4 }, (_, i) => ({ pos: { x: 1, y: 1 }, hp: 12 + i * 2, icon: '🧙' }))); setGold(0); goldRef.current = 0; setLevel(1); setXp(0); setCharLevel(1); charLevelRef.current = 1; setPotions(1); setDefending(false); setPlayerKeys(0);
           setStats(() => { const roll = () => 3 + Math.floor(Math.random() * 16); return { str: roll(), int: roll(), wis: roll(), con: roll(), dex: roll(), cha: roll() }; });
-          setExtinctTeams([]); onExtinct?.([]); teamXpRef.current = new Map(); wealthRef.current = new Map();
+          extinctRef.current = []; setExtinctTeams([]); onExtinct?.([]); teamXpRef.current = new Map(); wealthRef.current = new Map();
           // Contatori e memorie della vecchia partita: senza azzerarli la prima
           // Cronaca dichiarava estinti tutti i vecchi team, l'Era continuava e
           // il prossimo capitolo saltava i numeri.
