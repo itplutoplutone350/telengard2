@@ -172,9 +172,10 @@ function teamColors(team: string): { wall: string; wallDark: string; road: strin
   let h = 0;
   for (let i = 0; i < team.length; i++) h = (h * 31 + team.charCodeAt(i)) % 360;
   return {
-    wall: `hsl(${h}, 55%, 32%)`,
-    wallDark: `hsl(${h}, 55%, 22%)`,
-    road: `hsl(${(h + 40) % 360}, 45%, 20%)`,
+    // Due colori il più possibile diversi: complementari sul cerchio cromatico
+    wall: `hsl(${h}, 75%, 42%)`,
+    wallDark: `hsl(${h}, 75%, 30%)`,
+    road: `hsl(${(h + 180) % 360}, 65%, 38%)`,
   };
 }
 function teamName(): string {
@@ -316,9 +317,9 @@ export default function Maze({ onEvent, focusTeam }: { onEvent?: (msg: string, c
         const owner = claimOwner[vy * VIEW_W + vx];
         const colors = owner ? colorsFor(owner) : null;
         if (grid[y][x]) {
-          ctx.fillStyle = colors ? colors.wall : '#991b1b';
+          ctx.fillStyle = colors ? colors.wall : '#dc2626';
           ctx.fillRect(px, py, CELL, CELL);
-          ctx.fillStyle = colors ? colors.wallDark : '#7f1d1d';
+          ctx.fillStyle = colors ? colors.wallDark : '#991b1b';
           ctx.fillRect(px, py + CELL / 2, CELL, CELL / 2);
           ctx.strokeStyle = 'rgba(0,0,0,0.45)';
           ctx.strokeRect(px + 0.5, py + 0.5, CELL - 1, CELL - 1);
@@ -329,7 +330,7 @@ export default function Maze({ onEvent, focusTeam }: { onEvent?: (msg: string, c
           ctx.moveTo(px + (CELL * 3) / 4, py + CELL / 2); ctx.lineTo(px + (CELL * 3) / 4, py + CELL);
           ctx.stroke();
         } else {
-          ctx.fillStyle = doors.has(`${x},${y}`) ? '#451a03' : colors ? colors.road : '#111827';
+          ctx.fillStyle = doors.has(`${x},${y}`) ? '#451a03' : colors ? colors.road : '#d6c9a8';
           ctx.fillRect(px, py, CELL, CELL);
         }
       }
