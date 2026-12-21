@@ -354,25 +354,54 @@ export default function Maze({ onEvent, focusTeam }: { onEvent?: (msg: string, c
     for (const key of Array.from(doors)) { const [x, y] = key.split(',').map(Number); drawIcon(openedDoorsRef.current.has(key) ? '🔓' : '🚪', x, y); }
     drawIcon('🏁', exit.x, exit.y);
     for (const o of objects) drawIcon(o.icon, o.pos.x, o.pos.y);
-    // Bandiera sul centro della base di ciascun team
-    {
-      const homes = new Map<string, Pos>();
-      for (const m of monsters) if (!homes.has(m.team)) homes.set(m.team, m.home);
-      for (const home of Array.from(homes.values())) drawIcon('🚩', home.x, home.y);
-      drawIcon('🚩', player.x, player.y);
-    }
-    // Chi sta combattendo (nemico adiacente) lampeggia
-    const fighting = (pos: Pos, team: string) => monsters.some(o => o.team !== team &&
-      Math.abs(o.pos.x - pos.x) + Math.abs(o.pos.y - pos.y) === 1);
+    // Chi sta combattendo lampeggia, con le STESSE regole del turno del
+    // mondo: un mostro combatte un mostro di razza diversa (non un altro
+    // team della stessa razza) oppure un compagno o il capo adiacenti;
+    // un compagno combatte qualunque mostro adiacente. Prima il controllo
+    // guardava solo i mostri di altro team: chi combatteva te o i compagni
+    // non lampeggiava, e due team della stessa razza lampeggiavano senza
+    // combattere. Mappa spaziale: niente scansione di tutti i mostri per
+    // ogni mostro a ogni lampeggio (popolazione senza tetto).
+    const monstersAt = new Map<string, Monster[]>();
     for (const m of monsters) {
-      if (fighting(m.pos, m.team) && !blink) continue;
+      const key = `${m.pos.x},${m.pos.y}`;
+      monstersAt.set(key, [...(monstersAt.get(key) ?? []), m]);
+    }
+    const companionsAt = new Set(companions.map(c => `${c.pos.x},${c.pos.y}`));
+    const neighbours = (pos: Pos) => [
+      { x: pos.x, y: pos.y - 1 }, { x: pos.x + 1, y: pos.y },
+      { x: pos.x, y: pos.y + 1 }, { x: pos.x - 1, y: pos.y },
+    ];
+    const monsterFighting = (m: Monster) => neighbours(m.pos).some(p =>
+      (p.x === player.x && p.y === player.y) ||
+      companionsAt.has(`${p.x},${p.y}`) ||
+      (monstersAt.get(`${p.x},${p.y}`) ?? []).some(o => o.group !== m.group));
+    const companionFighting = (pos: Pos) => neighbours(pos).some(p => monstersAt.has(`${p.x},${p.y}`));
+    for (const m of monsters) {
+      if (monsterFighting(m) && !blink) continue;
       drawIcon(m.icon, m.pos.x, m.pos.y);
     }
     for (const c of companions) {
-      if (fighting(c.pos, PLAYER_TEAM) && !blink) continue;
+      if (companionFighting(c.pos) && !blink) continue;
       drawIcon(c.icon, c.pos.x, c.pos.y);
     }
     if (blink) drawIcon('🧙', player.x, player.y);
+    // Bandiera sul centro della base di ciascun team, piccola in un angolo
+    // e disegnata per ultima: resta visibile anche se un membro (o tu, per
+    // la Compagnia, la cui base sei tu) sta sulla casella, invece di
+    // sparire sotto l'icona e ricomparire a ogni lampeggio.
+    {
+      const homes = new Map<string, Pos>();
+      for (const m of monsters) if (!homes.has(m.team)) homes.set(m.team, m.home);
+      ctx.font = '10px serif';
+      const drawFlag = (x: number, y: number) => {
+        if (x < camX || x >= camX + VIEW_W || y < camY || y >= camY + VIEW_H) return;
+        ctx.fillText('🚩', (x - camX) * CELL + CELL - 5, (y - camY) * CELL + 6);
+      };
+      for (const home of Array.from(homes.values())) drawFlag(home.x, home.y);
+      drawFlag(player.x, player.y);
+      ctx.font = '14px serif';
+    }
   }, [grid, doors, monsters, player, objects, exit, camX, camY, blink, VIEW_W, VIEW_H, companions]);
 
   const onCanvasClick = (e: React.MouseEvent<HTMLCanvasElement>) => {
@@ -380,11 +409,32 @@ export default function Maze({ onEvent, focusTeam }: { onEvent?: (msg: string, c
     const rect = e.currentTarget.getBoundingClientRect();
     const x = camX + Math.floor(((e.clientX - rect.left) / rect.width) * VIEW_W);
     const y = camY + Math.floor(((e.clientY - rect.top) / rect.height) * VIEW_H);
-    const c = companions.find(cc => cc.pos.x === x && cc.pos.y === y);
-    if (c) { say(`🧙 Razza: Umani · Team: [[${PLAYER_TEAM}]] · HP: ${c.hp} · Posizione (${c.pos.x}, ${c.pos.y})`, 'info'); return; }
-    if (x === player.x && y === player.y) { say(`🧙 Sei tu, capo della [[${PLAYER_TEAM}]] · HP: ${hp} · Livello: ${charLevel} · Oro: ${gold}`, 'info'); return; }
-    const m = monsters.find(mm => mm.pos.x === x && mm.pos.y === y);
-    if (m) say(`${m.icon} Razza: ${m.name} · Livello: ${m.mlevel} · Team: [[${m.team}]] · HP: ${m.hp}${m.undead ? ' · non morto' : ''}`, 'info');
+    // Tu prima dei compagni: all'inizio e a ogni nuovo livello i compagni
+    // ripartono sulla tua casella, e cliccandoti rispondeva un compagno.
+    if (x === player.x && y === player.y) {
+      const stacked = companions.filter(cc => cc.pos.x === x && cc.pos.y === y).length;
+      say(`🧙 Sei tu, capo della [[${PLAYER_TEAM}]] · HP: ${hp} · Livello: ${charLevel} · Oro: ${gold}${stacked ? ` · Con te sulla casella: ${stacked} compagno/i` : ''}`, 'info');
+      return;
+    }
+    const cs = companions.filter(cc => cc.pos.x === x && cc.pos.y === y);
+    if (cs.length) {
+      say(cs.length === 1
+        ? `🧙 Razza: Umani · Team: [[${PLAYER_TEAM}]] · HP: ${cs[0].hp} · Posizione (${x}, ${y})`
+        : `🧙 ${cs.length} compagni della [[${PLAYER_TEAM}]] sulla casella (${x}, ${y}) · HP: ${cs.map(cc => cc.hp).join(', ')}`, 'info');
+      return;
+    }
+    const ms = monsters.filter(mm => mm.pos.x === x && mm.pos.y === y);
+    if (ms.length) {
+      const m = ms[0];
+      say(`${m.icon} Razza: ${m.name} · Livello: ${m.mlevel} · Team: [[${m.team}]] · HP: ${m.hp}${m.undead ? ' · non morto' : ''}${ms.length > 1 ? ` · Altri ${ms.length - 1} sulla stessa casella` : ''}`, 'info');
+      return;
+    }
+    // Bandiera cliccabile: dice di quale team è la base e quanti sono.
+    const base = monsters.find(mm => mm.home.x === x && mm.home.y === y);
+    if (base) {
+      const count = monsters.filter(mm => mm.team === base.team).length;
+      say(`🚩 Base di ${base.icon} [[${base.team}]] · ${count} individui · Centro base (${x}, ${y})`, 'info');
+    }
   };
 
   const isFloor = useCallback((x: number, y: number) =>
