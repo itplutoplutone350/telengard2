@@ -632,7 +632,10 @@ export default function Maze({ onEvent, focusTeam, onExtinct, onReset }: { onEve
       }
     }
     setMonsters(groups);
-    setPlayer({ x: 1, y: 1 });
+    // La Compagnia appare in un posto casuale, come gli altri team
+    const spawn = randomFloor([exit, ...groups.map(m => m.pos)]);
+    setPlayer(spawn);
+    updateCompanions(Array.from({ length: 4 }, () => ({ pos: spawn, hp: 12, icon: '🧙' })));
     // I compagni superstiti scendono con te: ripartono dalla tua casella,
     // non restano nelle coordinate del labirinto precedente (magari in un muro).
     trailRef.current = [];
@@ -745,6 +748,7 @@ export default function Maze({ onEvent, focusTeam, onExtinct, onReset }: { onEve
   const lastFleeRef = useRef(new Map<string, number>());
   const chronicleRef = useRef(new Map<string, number>()); // potenza precedente per team
   const eraRef = useRef(0);
+  const [era, setEra] = useState(0);
   useEffect(() => {
     const id = setInterval(() => {
       worldTurnRef.current += 1;
@@ -992,7 +996,7 @@ export default function Maze({ onEvent, focusTeam, onExtinct, onReset }: { onEve
 
         // 📜 Cronaca storica: ogni 6 turni (30 secondi) il racconto del mondo
         if (turn % 6 === 0 && ms.length) {
-          eraRef.current += 1;
+          eraRef.current += 1; setEra(eraRef.current);
           const byTeam = new Map<string, Monster[]>();
           for (const m of ms) byTeam.set(m.team, [...(byTeam.get(m.team) ?? []), m]);
           const standings = Array.from(byTeam.entries()).map(([team, members]) => ({
