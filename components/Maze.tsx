@@ -172,10 +172,10 @@ function teamColors(team: string): { wall: string; wallDark: string; road: strin
   let h = 0;
   for (let i = 0; i < team.length; i++) h = (h * 31 + team.charCodeAt(i)) % 360;
   return {
-    // Due colori il più possibile diversi: complementari sul cerchio cromatico
-    wall: `hsl(${h}, 75%, 42%)`,
-    wallDark: `hsl(${h}, 75%, 30%)`,
-    road: `hsl(${(h + 180) % 360}, 65%, 38%)`,
+    // Un solo colore per team: strada chiara, muri stessa tinta più scura
+    wall: `hsl(${h}, 70%, 32%)`,
+    wallDark: `hsl(${h}, 70%, 24%)`,
+    road: `hsl(${h}, 70%, 52%)`,
   };
 }
 function teamName(): string {
@@ -318,10 +318,14 @@ export default function Maze({ onEvent, focusTeam, onExtinct }: { onEvent?: (msg
         const owner = claimOwner[vy * VIEW_W + vx];
         const colors = owner ? colorsFor(owner) : null;
         if (grid[y][x]) {
-          ctx.fillStyle = colors ? colors.wall : '#dc2626';
+          // Muri più sottili dei corridoi: disegnati rientrati nella casella
+          ctx.fillStyle = colors ? colors.road : '#0a1128';
           ctx.fillRect(px, py, CELL, CELL);
+          const inset = Math.round(CELL * 0.22);
+          ctx.fillStyle = colors ? colors.wall : '#dc2626';
+          ctx.fillRect(px + inset, py + inset, CELL - inset * 2, CELL - inset * 2);
           ctx.fillStyle = colors ? colors.wallDark : '#991b1b';
-          ctx.fillRect(px, py + CELL / 2, CELL, CELL / 2);
+          ctx.fillRect(px + inset, py + CELL / 2, CELL - inset * 2, CELL / 2 - inset);
           ctx.strokeStyle = 'rgba(0,0,0,0.45)';
           ctx.strokeRect(px + 0.5, py + 0.5, CELL - 1, CELL - 1);
           ctx.beginPath();
