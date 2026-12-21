@@ -153,6 +153,15 @@ function generateMaze(): { grid: boolean[][]; doors: Set<string> } {
     // Più porte per stanza: tutte le candidate, almeno una garantita se esiste
     for (const door of candidates) doors.add(`${door.x},${door.y}`);
   }
+  // Corridoi larghi 2 caselle: allarga i passaggi rimuovendo muri adiacenti
+  for (let y = 1; y < GH - 1; y++) {
+    for (let x = 1; x < GW - 1; x++) {
+      if (!grid[y][x]) continue;
+      const horiz = !grid[y][x - 1] && !grid[y][x + 1];
+      const vert = !grid[y - 1][x] && !grid[y + 1][x];
+      if ((horiz || vert) && Math.random() < 0.55) grid[y][x] = false;
+    }
+  }
   // Altre porte chiuse nei corridoi: passaggi stretti con muri ai lati opposti
   for (let i = 0; i < 4000 && doors.size < 350; i++) {
     const x = 1 + Math.floor(Math.random() * (GW - 2));
@@ -318,14 +327,10 @@ export default function Maze({ onEvent, focusTeam, onExtinct }: { onEvent?: (msg
         const owner = claimOwner[vy * VIEW_W + vx];
         const colors = owner ? colorsFor(owner) : null;
         if (grid[y][x]) {
-          // Muri più sottili dei corridoi: disegnati rientrati nella casella
-          ctx.fillStyle = colors ? colors.road : '#0a1128';
-          ctx.fillRect(px, py, CELL, CELL);
-          const inset = Math.round(CELL * 0.22);
           ctx.fillStyle = colors ? colors.wall : '#dc2626';
-          ctx.fillRect(px + inset, py + inset, CELL - inset * 2, CELL - inset * 2);
+          ctx.fillRect(px, py, CELL, CELL);
           ctx.fillStyle = colors ? colors.wallDark : '#991b1b';
-          ctx.fillRect(px + inset, py + CELL / 2, CELL - inset * 2, CELL / 2 - inset);
+          ctx.fillRect(px, py + CELL / 2, CELL, CELL / 2);
           ctx.strokeStyle = 'rgba(0,0,0,0.45)';
           ctx.strokeRect(px + 0.5, py + 0.5, CELL - 1, CELL - 1);
           ctx.beginPath();
