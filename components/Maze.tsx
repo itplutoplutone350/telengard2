@@ -595,7 +595,15 @@ export default function Maze({ onEvent, focusTeam, onExtinct, onReset }: { onEve
     }
     {
       // Chiavi solo in zone raggiungibili senza porte, sparse e visibili
-      const reachable = reachableWithoutDoors().filter(pos => !taken.some(e => e.x === pos.x && e.y === pos.y));
+      const reachableAll = reachableWithoutDoors().filter(pos => !taken.some(e => e.x === pos.x && e.y === pos.y));
+      // Chiavi distribuite: una per quadrante a rotazione, lontane tra loro
+      const quadrants = [0, 1, 2, 3].map(q => reachableAll.filter(pos =>
+        (pos.x < GW / 2 ? 0 : 1) + (pos.y < GH / 2 ? 0 : 2) === q));
+      const reachable: Pos[] = [];
+      for (let i = 0; reachable.length < reachableAll.length; i++) {
+        for (const q of quadrants) if (q[i]) reachable.push(q[i]);
+        if (i > reachableAll.length) break;
+      }
       for (let i = 0; i < 6 && reachable.length; i++) {
         const idx = Math.floor(Math.random() * reachable.length);
         const pos = reachable.splice(idx, 1)[0];
