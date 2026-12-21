@@ -182,7 +182,7 @@ function teamName(): string {
   return `${TEAM_PREFIX[Math.floor(Math.random() * TEAM_PREFIX.length)]} ${TEAM_SUFFIX[Math.floor(Math.random() * TEAM_SUFFIX.length)]}`;
 }
 
-export default function Maze({ onEvent, focusTeam }: { onEvent?: (msg: string, channel?: 'info' | 'event') => void; focusTeam?: { team: string; nonce: number } | null }) {
+export default function Maze({ onEvent, focusTeam, onExtinct }: { onEvent?: (msg: string, channel?: 'info' | 'event') => void; focusTeam?: { team: string; nonce: number } | null; onExtinct?: (list: { team: string; cause: string }[]) => void }) {
   const [seed, setSeed] = useState(0);
   const [savedMaze, setSavedMaze] = useState<{ grid: boolean[][]; doors: string[] } | null>(null);
   const generated = useMemo(() => generateMaze(), [seed]);
@@ -882,8 +882,10 @@ export default function Maze({ onEvent, focusTeam }: { onEvent?: (msg: string, c
           if (extinct.length) {
             setExtinctTeams(list => {
               const known = new Set(list.map(e => e.team));
-              return [...list, ...extinct.filter(team => !known.has(team))
+              const next = [...list, ...extinct.filter(team => !known.has(team))
                 .map(team => ({ team, cause: 'sterminato nei combattimenti per il territorio' }))];
+              onExtinct?.(next);
+              return next;
             });
           }
           const top = standings[0];
@@ -1274,12 +1276,6 @@ export default function Maze({ onEvent, focusTeam }: { onEvent?: (msg: string, c
         <button style={{ ...btn, fontSize: 14 }} onClick={drinkPotion}>🧪 Pozione (E)</button>
         <button style={{ ...btn, fontSize: 14 }} onClick={flee}>🏃 Fuggi (R)</button>
         <button style={{ ...btn, fontSize: 14 }} onClick={listTeams}>📋 Elenco team (L)</button>
-      </div>
-      <div style={{ background: '#111827', border: '1px solid #374151', borderRadius: 6, padding: '8px 10px', marginTop: 10, fontSize: 13, maxHeight: 140, overflowY: 'auto' }}>
-        <strong>🪦 Elenco team deceduti</strong>
-        {extinctTeams.length === 0
-          ? <div style={{ color: '#9ca3af' }}>Non ci sono team estinti.</div>
-          : extinctTeams.map(e => <div key={e.team}>🪦 {e.team} — causa: {e.cause}</div>)}
       </div>
       <div style={{ textAlign: 'center', fontSize: 12, color: '#9ca3af', marginTop: 6 }}>
         STR {stats.str} INT {stats.int} WIS {stats.wis} CON {stats.con} DEX {stats.dex} CHA {stats.cha} · Movimento frecce/WASD · ⚔️ F · 🛡️ Q · 🧪 E · 🏃 R

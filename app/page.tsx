@@ -10,6 +10,7 @@ export default function Page() {
   const [infoLog, setInfoLog] = useState<string[]>([]);
   const [focusTeam, setFocusTeam] = useState<{ team: string; nonce: number } | null>(null);
   const [running, setRunning] = useState(false);
+  const [extinctTeams, setExtinctTeams] = useState<{ team: string; cause: string }[]>([]);
   const interpRef = useRef<BasicInterpreter | null>(null);
 
   // IO for runtime / interpreter
@@ -56,13 +57,19 @@ export default function Page() {
     <div style={{ padding: 12, maxWidth: 900, margin: '0 auto' }}>
       <div>
         <h1 style={{ fontSize: 22, margin: '4px 0 12px' }}>🏰 Telengard</h1>
-        <Maze focusTeam={focusTeam} onEvent={(msg, channel) => channel === 'info' ? setInfoLog(l => [...l.slice(-199), msg]) : setLog(l => [...l.slice(-199), msg])} />
+        <Maze focusTeam={focusTeam} onExtinct={setExtinctTeams} onEvent={(msg, channel) => channel === 'info' ? setInfoLog(l => [...l.slice(-199), msg]) : setLog(l => [...l.slice(-199), msg])} />
         <button onClick={startBasic} disabled={running} style={{ marginBottom: 8, padding: '8px 12px', borderRadius: 8, border: '1px solid #444', background: '#1f2937', color: '#fff', cursor: 'pointer' }}>
           ▶️ Avvia console BASIC
         </button>
         <div style={{ display: 'flex', gap: 12, flexWrap: 'wrap' }}>
           <Console title="ℹ️ Informazioni richieste" background="#450a0a" log={infoLog} showInput={false} rows={10} onTeamClick={(team) => setFocusTeam({ team, nonce: Date.now() })} />
           <Console title="⚔️ Eventi di gioco" log={log} interpreterRef={interpRef} rows={10} onTeamClick={(team) => setFocusTeam({ team, nonce: Date.now() })} />
+        </div>
+        <div style={{ background: '#111827', border: '1px solid #374151', borderRadius: 6, padding: '8px 10px', marginTop: 12, fontSize: 13, height: 300, overflowY: 'auto', lineHeight: '20px' }}>
+          <strong>🪦 Elenco team deceduti</strong>
+          {extinctTeams.length === 0
+            ? <div style={{ color: '#9ca3af' }}>Non ci sono team estinti.</div>
+            : extinctTeams.map(e => <div key={e.team}>🪦 {e.team} — causa: {e.cause}</div>)}
         </div>
       </div>
     </div>
