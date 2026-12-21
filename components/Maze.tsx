@@ -354,8 +354,24 @@ export default function Maze({ onEvent, focusTeam }: { onEvent?: (msg: string, c
     for (const key of Array.from(doors)) { const [x, y] = key.split(',').map(Number); drawIcon(openedDoorsRef.current.has(key) ? '🔓' : '🚪', x, y); }
     drawIcon('🏁', exit.x, exit.y);
     for (const o of objects) drawIcon(o.icon, o.pos.x, o.pos.y);
-    for (const m of monsters) drawIcon(m.icon, m.pos.x, m.pos.y);
-    for (const c of companions) drawIcon(c.icon, c.pos.x, c.pos.y);
+    // Bandiera sul centro della base di ciascun team
+    {
+      const homes = new Map<string, Pos>();
+      for (const m of monsters) if (!homes.has(m.team)) homes.set(m.team, m.home);
+      for (const home of Array.from(homes.values())) drawIcon('🚩', home.x, home.y);
+      drawIcon('🚩', player.x, player.y);
+    }
+    // Chi sta combattendo (nemico adiacente) lampeggia
+    const fighting = (pos: Pos, team: string) => monsters.some(o => o.team !== team &&
+      Math.abs(o.pos.x - pos.x) + Math.abs(o.pos.y - pos.y) === 1);
+    for (const m of monsters) {
+      if (fighting(m.pos, m.team) && !blink) continue;
+      drawIcon(m.icon, m.pos.x, m.pos.y);
+    }
+    for (const c of companions) {
+      if (fighting(c.pos, PLAYER_TEAM) && !blink) continue;
+      drawIcon(c.icon, c.pos.x, c.pos.y);
+    }
     if (blink) drawIcon('🧙', player.x, player.y);
   }, [grid, doors, monsters, player, objects, exit, camX, camY, blink, VIEW_W, VIEW_H, companions]);
 
@@ -364,8 +380,11 @@ export default function Maze({ onEvent, focusTeam }: { onEvent?: (msg: string, c
     const rect = e.currentTarget.getBoundingClientRect();
     const x = camX + Math.floor(((e.clientX - rect.left) / rect.width) * VIEW_W);
     const y = camY + Math.floor(((e.clientY - rect.top) / rect.height) * VIEW_H);
+    const c = companions.find(cc => cc.pos.x === x && cc.pos.y === y);
+    if (c) { say(`🧙 Razza: Umani · Team: [[${PLAYER_TEAM}]] · HP: ${c.hp} · Posizione (${c.pos.x}, ${c.pos.y})`, 'info'); return; }
+    if (x === player.x && y === player.y) { say(`🧙 Sei tu, capo della [[${PLAYER_TEAM}]] · HP: ${hp} · Livello: ${charLevel} · Oro: ${gold}`, 'info'); return; }
     const m = monsters.find(mm => mm.pos.x === x && mm.pos.y === y);
-    if (m) say(`${m.icon} Razza: ${m.name} · Livello: ${m.mlevel} · Team: ${m.team} · HP: ${m.hp}${m.undead ? ' · non morto' : ''}`, 'info');
+    if (m) say(`${m.icon} Razza: ${m.name} · Livello: ${m.mlevel} · Team: [[${m.team}]] · HP: ${m.hp}${m.undead ? ' · non morto' : ''}`, 'info');
   };
 
   const isFloor = useCallback((x: number, y: number) =>
