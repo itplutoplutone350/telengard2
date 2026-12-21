@@ -288,7 +288,17 @@ export default function Maze({ onEvent, focusTeam, onExtinct }: { onEvent?: (msg
   });
   const [objects, setObjects] = useState<{ pos: Pos; icon: string; value?: number }[]>([]);
   const objectsRef = useRef<{ pos: Pos; icon: string; value?: number }[]>([]);
-  const wealthRef = useRef(new Map<string, number>()); // ricchezza conquistata per team
+  const wealthRef = useRef(new Map<string, number>());
+  const teamXpRef = useRef(new Map<string, number>());
+  const teamLevel = (team: string) => {
+    const xp = teamXpRef.current.get(team) ?? 0;
+    let lvl = 1, threshold = 100;
+    while (xp >= threshold) { lvl++; threshold *= 2; }
+    return lvl;
+  };
+  const [story, setStory] = useState<string[]>([
+    'Capitolo I — Sei sceso nelle sale di mattoni rossi in cerca della Corona di Telengard. Le razze del dungeon si contendono le zone: sfrutta le loro guerre.',
+  ]); // ricchezza conquistata per team
   const keysRef = useRef(new Map<string, number>()); // chiavi possedute per team: una si consuma a ogni porta aperta
   const openedDoorsRef = useRef(new Map<string, number>()); // porta -> turno di apertura: si richiude dopo 5 turni
   const [playerKeys, setPlayerKeys] = useState(0);
@@ -313,14 +323,13 @@ export default function Maze({ onEvent, focusTeam, onExtinct }: { onEvent?: (msg
   useEffect(() => {
     if (!focusTeam) return;
     if (focusTeam.team === PLAYER_TEAM) {
-      setZoom(0.7);
       setPan({ x: 0, y: 0 });
       say(`🎯 Mappa focalizzata su 🧙 [[${PLAYER_TEAM}]]: siete ${companionsRef.current.length + 1} in tutto, tu compreso, intorno a (${player.x}, ${player.y}).`, 'info');
       return;
     }
     const member = monstersRef.current.find(m => m.team === focusTeam.team);
     if (!member) { say(`Il team ${focusTeam.team} non esiste più nel labirinto.`, 'info'); return; }
-    setZoom(0.7); // zoom per vedere tutta la zona del team
+    setZoom(0.7);
     setPan({ x: member.home.x - player.x, y: member.home.y - player.y });
     say(`🎯 Mappa focalizzata su ${member.icon} ${member.team}: zona intorno alla loro base (${member.home.x}, ${member.home.y}). Muoviti per ricentrare su di te.`, 'info');
   }, [focusTeam]);
@@ -975,6 +984,11 @@ export default function Maze({ onEvent, focusTeam, onExtinct }: { onEvent?: (msg
             : `E poi ci sei tu, solo: 🧙 [[${PLAYER_TEAM}]] è ridotta al suo capo, in cerca di compagni.`);
           if (!rising && !falling && !extinct.length) lines.push('È una tregua armata: ogni team presidia la sua zona, gli esploratori si osservano ai confini e nessuno osa ancora la guerra aperta.');
           say(lines.join('\n'));
+          const totalPower = standings.reduce((s, x) => s + x.power, 0) || 1;
+          if (top.power / totalPower > 0.18) {
+            const chapter = `Capitolo ${eraRef.current + 1} — ${top.icon} ${top.team} domina il dungeon con ${top.count} ${top.race} (livello team ${teamLevel(top.team)}): le altre razze si ritirano nelle loro zone. La Corona sembra più lontana, ma ogni impero crea i suoi nemici.`;
+            setStory(prev => prev[prev.length - 1] === chapter ? prev : [...prev.slice(-9), chapter]);
+          }
           chronicleRef.current = new Map(standings.map(s => [s.team, s.power]));
         }
 
@@ -1288,12 +1302,7 @@ export default function Maze({ onEvent, focusTeam, onExtinct }: { onEvent?: (msg
       <div style={{ fontSize: 13, marginBottom: 8 }}>👥 Compagnia {companions.length + 1} · ❤️ HP {hp} · ⭐ Liv. {charLevel} ({xp} XP) · 💰 Oro {gold} · 🧪 {potions}{playerKeys > 0 ? ` · 🗝️×${playerKeys}` : ''}{defending ? ' · 🛡️' : ''}</div>
 
       {(() => {
-        const chapters = [
-          'Capitolo I — Sei sceso nelle sale di mattoni rossi in cerca della Corona di Telengard. Le razze del dungeon si contendono le zone: sfrutta le loro guerre.',
-          'Capitolo II — Più in basso, i gruppi sono più forti e le zone più difese. Raccogli oro e sali di livello prima di affrontare i capi.',
-          'Capitolo III — Voci di drago e demoni nelle sale profonde. La Corona è vicina, ma ogni territorio è presidiato.',
-        ];
-        return <div style={{ background: '#1c1917', border: '1px solid #7f1d1d', borderRadius: 6, padding: '8px 10px', marginBottom: 8, fontSize: 13, color: '#fde68a' }}>📜 {chapters[Math.min(chapters.length - 1, level - 1)]}</div>;
+        return (<div style={{ background: '#1c1917', border: '1px solid #7f1d1d', borderRadius: 6, padding: '8px 10px', marginBottom: 8, fontSize: 13, color: '#fde68a', height: 72, overflowY: 'auto', lineHeight: '18px' }}>{story.map((s, idx) => <div key={idx}>📜 {s}</div>)}</div>);
       })()}
       <div style={{ border: '2px solid #374151', background: '#030712', lineHeight: 0 }}>
         <canvas ref={canvasRef} width={VIEW_W * CELL} height={VIEW_H * CELL}
