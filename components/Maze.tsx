@@ -183,7 +183,10 @@ function teamName(): string {
 
 export default function Maze({ onEvent, focusTeam }: { onEvent?: (msg: string, channel?: 'info' | 'event') => void; focusTeam?: { team: string; nonce: number } | null }) {
   const [seed, setSeed] = useState(0);
-  const { grid, doors } = useMemo(() => generateMaze(), [seed]);
+  const [savedMaze, setSavedMaze] = useState<{ grid: boolean[][]; doors: string[] } | null>(null);
+  const generated = useMemo(() => generateMaze(), [seed]);
+  const grid = savedMaze?.grid ?? generated.grid;
+  const doors = useMemo(() => new Set(savedMaze?.doors ?? Array.from(generated.doors)), [savedMaze, generated]);
   const [player, setPlayer] = useState<Pos>({ x: 1, y: 1 });
   // Il tuo team: tu sei il capo, i compagni ti seguono in fila
   const PLAYER_TEAM = 'Umani — Compagnia della Corona';
@@ -504,6 +507,42 @@ export default function Maze({ onEvent, focusTeam }: { onEvent?: (msg: string, c
   const charLevelRef = useRef(charLevel); useEffect(() => { charLevelRef.current = charLevel; }, [charLevel]);
   useEffect(() => { playerRef.current = player; }, [player]);
   const monstersRef = useRef<Monster[]>([]);
+  const restoredRef = useRef(false);
+  // Salvataggio automatico: su mobile Chrome la scheda può essere ricaricata
+  // in background; senza salvataggio la partita ripartiva da capo.
+  useEffect(() => {
+    try {
+      const raw = localStorage.getItem('telengard2-save');
+      if (raw) {
+        const s = JSON.parse(raw);
+        if (s.grid && s.doors) {
+          setSavedMaze({ grid: s.grid, doors: s.doors });
+          if (s.player) setPlayer(s.player);
+          if (s.companions) updateCompanions(s.companions);
+          if (typeof s.hp === 'number') setHp(s.hp);
+          if (typeof s.gold === 'number') { setGold(s.gold); goldRef.current = s.gold; }
+          if (typeof s.level === 'number') setLevel(s.level);
+          if (typeof s.xp === 'number') setXp(s.xp);
+          if (typeof s.charLevel === 'number') setCharLevel(s.charLevel);
+          if (s.monsters) { monstersRef.current = s.monsters; setMonsters(s.monsters); }
+          if (s.objects) { objectsRef.current = s.objects; setObjects(s.objects); }
+          setMessage('💾 Partita ripresa da dove l\'avevi lasciata.');
+        }
+      }
+    } catch {}
+    restoredRef.current = true;
+    const id = setInterval(() => {
+      try {
+        localStorage.setItem('telengard2-save', JSON.stringify({
+          grid, doors: Array.from(doors), player: playerRef.current,
+          companions: companionsRef.current, hp, gold: goldRef.current,
+          level, xp, charLevel, monsters: monstersRef.current, objects: objectsRef.current,
+        }));
+      } catch {}
+    }, 5000);
+    return () => clearInterval(id);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
   useEffect(() => { monstersRef.current = monsters; }, [monsters]);
   const lastFleeRef = useRef(new Map<string, number>());
   const chronicleRef = useRef(new Map<string, number>()); // potenza precedente per team
