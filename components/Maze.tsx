@@ -87,16 +87,16 @@ function generateMaze(): { grid: boolean[][]; doors: Set<string> } {
   }
   // Sale/stanze: rettangoli scavati nel labirinto
   const roomCenters: Pos[] = [];
-  for (let r = 0; r < 85; r++) { // più stanze
-    const rw = 5 + Math.floor(Math.random() * 6); // larghezza in caselle (dispari)
-    const rh = 5 + Math.floor(Math.random() * 5);
+  for (let r = 0; r < 140; r++) { // più stanze medie e piccole
+    const rw = 3 + Math.floor(Math.random() * 5); // stanze piccole/medie
+    const rh = 3 + Math.floor(Math.random() * 4);
     const rx = 1 + Math.floor(Math.random() * (GW - rw - 2));
     const ry = 1 + Math.floor(Math.random() * (GH - rh - 2));
     for (let y = ry; y < ry + rh; y++) for (let x = rx; x < rx + rw; x++) grid[y][x] = false;
     roomCenters.push({ x: rx + Math.floor(rw / 2), y: ry + Math.floor(rh / 2) });
   }
   // Qualche apertura extra per creare giri alternativi
-  for (let i = 0; i < 80; i++) {
+  for (let i = 0; i < 260; i++) { // meno tortuoso: più aperture e giri alternativi
     const x = 1 + Math.floor(Math.random() * (GW - 2));
     const y = 1 + Math.floor(Math.random() * (GH - 2));
     if ((x % 2 === 0) !== (y % 2 === 0)) grid[y][x] = false;
@@ -152,15 +152,6 @@ function generateMaze(): { grid: boolean[][]; doors: Set<string> } {
     }
     // Più porte per stanza: tutte le candidate, almeno una garantita se esiste
     for (const door of candidates) doors.add(`${door.x},${door.y}`);
-  }
-  // Corridoi larghi 2 caselle: allarga i passaggi rimuovendo muri adiacenti
-  for (let y = 1; y < GH - 1; y++) {
-    for (let x = 1; x < GW - 1; x++) {
-      if (!grid[y][x]) continue;
-      const horiz = !grid[y][x - 1] && !grid[y][x + 1];
-      const vert = !grid[y - 1][x] && !grid[y + 1][x];
-      if ((horiz || vert) && Math.random() < 0.55) grid[y][x] = false;
-    }
   }
   // Altre porte chiuse nei corridoi: passaggi stretti con muri ai lati opposti
   for (let i = 0; i < 4000 && doors.size < 350; i++) {
