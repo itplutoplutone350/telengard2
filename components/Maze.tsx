@@ -997,7 +997,7 @@ export default function Maze({ onEvent, focusTeam, onExtinct, onReset }: { onEve
           }
         }
         monstersRef.current = ms;
-        setMonsters(ms);
+        setMonsters([...ms]); // nuova copia: statistiche sempre aggiornate
         if (false && births.length) events.push(`🐣 Riproduzione: ${births.length} team generano nuovi membri (${births.slice(0, 4).join('; ')}${births.length > 4 ? '; …' : ''}).`);
         for (const e of events.slice(0, 5)) say(e);
         if (events.length > 5) say(`…e altri ${events.length - 5} eventi nel labirinto.`);
@@ -1084,7 +1084,7 @@ export default function Maze({ onEvent, focusTeam, onExtinct, onReset }: { onEve
             // né compagni che "uccidono" due volte lo stesso nemico.
             ms = ms.filter(m => m.hp > 0);
             monstersRef.current = ms;
-            setMonsters(ms);
+            setMonsters([...ms]); // nuova copia: statistiche sempre aggiornate
           }
           // Compagnia con le STESSE regole degli altri team: attrazione dai
           // tesori raggiungibili entro 10 caselle e attrazione/repulsione
