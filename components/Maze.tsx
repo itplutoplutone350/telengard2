@@ -1387,7 +1387,7 @@ export default function Maze({ onEvent, focusTeam, onExtinct, onReset }: { onEve
       {/* Statistiche del mondo SOPRA quelle del tuo team, su righe separate:
           nella stessa riga flex si mescolavano e su schermo stretto l'ordine cambiava. */}
       <div style={{ fontSize: 13, color: '#93c5fd', marginBottom: 14 }}>🌍 Mondo · Popolazione {monsters.length + companions.length + 1} · Team {new Set(monsters.map(m => m.team)).size + 1} · Mostri {monsters.length}</div>
-      <div style={{ fontSize: 13, marginBottom: 8 }}>👥 Compagnia {companions.length + 1} · ❤️ HP {hp} · ⭐ Liv. {charLevel} ({xp} XP) · 💰 Oro {gold} · 🧪 {potions}{playerKeys > 0 ? ` · 🗝️×${playerKeys}` : ''}{defending ? ' · 🛡️' : ''}</div>
+      <div style={{ fontSize: 13, marginBottom: 8 }}>👥 Compagnia {companions.length + 1} · 🏆 Liv. team {teamLevel(PLAYER_TEAM)} ({teamXpRef.current.get(PLAYER_TEAM) ?? 0} XP) · ❤️ HP {hp} · ⭐ Liv. {charLevel} ({xp} XP) · 💰 Oro {gold} · 🧪 {potions}{playerKeys > 0 ? ` · 🗝️×${playerKeys}` : ''}{defending ? ' · 🛡️' : ''}</div>
 
       {(() => {
         return (<div ref={storyRef} style={{ background: '#1c1917', border: '1px solid #7f1d1d', borderRadius: 6, padding: '8px 10px', marginBottom: 8, fontSize: 13, color: '#fde68a', height: 72, overflowY: 'auto', lineHeight: '18px' }}>{story.map((s, idx) => <div key={idx}>📜 {s}</div>)}</div>);
