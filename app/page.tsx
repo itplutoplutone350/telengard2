@@ -57,7 +57,7 @@ export default function Page() {
     <div style={{ padding: 12, maxWidth: 900, margin: '0 auto' }}>
       <div>
         <h1 style={{ fontSize: 22, margin: '4px 0 12px' }}>🏰 Telengard</h1>
-        <Maze focusTeam={focusTeam} onExtinct={setExtinctTeams} onEvent={(msg, channel) => channel === 'info' ? setInfoLog(l => [...l.slice(-199), msg]) : setLog(l => [...l.slice(-199), msg])} />
+        <Maze focusTeam={focusTeam} onExtinct={setExtinctTeams} onReset={() => { setInfoLog([]); setLog([]); setExtinctTeams([]); }} onEvent={(msg, channel) => channel === 'info' ? setInfoLog(l => [...l.slice(-199), msg]) : setLog(l => [...l.slice(-199), msg])} />
         <button onClick={startBasic} disabled={running} style={{ marginBottom: 8, padding: '8px 12px', borderRadius: 8, border: '1px solid #444', background: '#1f2937', color: '#fff', cursor: 'pointer' }}>
           ▶️ Avvia console BASIC
         </button>
