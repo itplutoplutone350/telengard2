@@ -330,7 +330,7 @@ export default function Maze({ onEvent, focusTeam }: { onEvent?: (msg: string, c
           ctx.moveTo(px + (CELL * 3) / 4, py + CELL / 2); ctx.lineTo(px + (CELL * 3) / 4, py + CELL);
           ctx.stroke();
         } else {
-          ctx.fillStyle = doors.has(`${x},${y}`) ? '#451a03' : colors ? colors.road : '#d6c9a8';
+          ctx.fillStyle = doors.has(`${x},${y}`) ? '#451a03' : colors ? colors.road : '#3b82f6';
           ctx.fillRect(px, py, CELL, CELL);
         }
       }
@@ -855,7 +855,7 @@ export default function Maze({ onEvent, focusTeam }: { onEvent?: (msg: string, c
         }
         monstersRef.current = ms;
         setMonsters(ms);
-        if (births.length) events.push(`🐣 Riproduzione: ${births.length} team generano nuovi membri (${births.slice(0, 4).join('; ')}${births.length > 4 ? '; …' : ''}).`);
+        if (false && births.length) events.push(`🐣 Riproduzione: ${births.length} team generano nuovi membri (${births.slice(0, 4).join('; ')}${births.length > 4 ? '; …' : ''}).`);
         for (const e of events.slice(0, 5)) say(e);
         if (events.length > 5) say(`…e altri ${events.length - 5} eventi nel labirinto.`);
 
@@ -1203,7 +1203,7 @@ export default function Maze({ onEvent, focusTeam }: { onEvent?: (msg: string, c
       </div>
       {/* Statistiche del mondo SOPRA quelle del tuo team, su righe separate:
           nella stessa riga flex si mescolavano e su schermo stretto l'ordine cambiava. */}
-      <div style={{ fontSize: 13, color: '#93c5fd', marginBottom: 2 }}>🌍 Mondo · Popolazione {monsters.length + companions.length + 1} · Team {new Set(monsters.map(m => m.team)).size + 1} · Mostri {monsters.length}</div>
+      <div style={{ fontSize: 13, color: '#93c5fd', marginBottom: 14 }}>🌍 Mondo · Popolazione {monsters.length + companions.length + 1} · Team {new Set(monsters.map(m => m.team)).size + 1} · Mostri {monsters.length}</div>
       <div style={{ fontSize: 13, marginBottom: 8 }}>👥 Compagnia {companions.length + 1} · ❤️ HP {hp} · ⭐ Liv. {charLevel} ({xp} XP) · 💰 Oro {gold} · 🧪 {potions}{playerKeys > 0 ? ` · 🗝️×${playerKeys}` : ''}{defending ? ' · 🛡️' : ''}</div>
 
       {(() => {
