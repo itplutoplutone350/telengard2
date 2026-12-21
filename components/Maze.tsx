@@ -282,7 +282,7 @@ export default function Maze({ onEvent, focusTeam, onExtinct, onReset }: { onEve
   const [monsters, setMonsters] = useState<Monster[]>([]);
   const [xp, setXp] = useState(0);
   const [charLevel, setCharLevel] = useState(1);
-  const [stats] = useState(() => {
+  const [stats, setStats] = useState(() => {
     const roll = () => 3 + Math.floor(Math.random() * 16);
     return { str: roll(), int: roll(), wis: roll(), con: roll(), dex: roll(), cha: roll() };
   });
@@ -670,6 +670,11 @@ export default function Maze({ onEvent, focusTeam, onExtinct, onReset }: { onEve
   const worldTurnRef = useRef(0);
   const playerRef = useRef(player);
   const goldRef = useRef(gold); useEffect(() => { goldRef.current = gold; }, [gold]);
+  // Valori correnti per il salvataggio automatico: l'intervallo è creato una
+  // volta sola, senza questi ref salverebbe labirinto/HP/livello/XP della
+  // prima schermata (dopo Nuovo labirinto, ricaricando tornava il vecchio).
+  const saveRef = useRef({ grid, doors, hp, level, xp, potions, playerKeys });
+  useEffect(() => { saveRef.current = { grid, doors, hp, level, xp, potions, playerKeys }; });
   const charLevelRef = useRef(charLevel); useEffect(() => { charLevelRef.current = charLevel; }, [charLevel]);
   useEffect(() => { playerRef.current = player; }, [player]);
   const monstersRef = useRef<Monster[]>([]);
@@ -690,6 +695,8 @@ export default function Maze({ onEvent, focusTeam, onExtinct, onReset }: { onEve
           if (typeof s.level === 'number') setLevel(s.level);
           if (typeof s.xp === 'number') setXp(s.xp);
           if (typeof s.charLevel === 'number') setCharLevel(s.charLevel);
+          if (typeof s.potions === 'number') setPotions(s.potions);
+          if (typeof s.playerKeys === 'number') { setPlayerKeys(s.playerKeys); keysRef.current.set(PLAYER_TEAM, s.playerKeys); }
           if (s.monsters) { monstersRef.current = s.monsters; setMonsters(s.monsters); }
           if (s.objects) { objectsRef.current = s.objects; setObjects(s.objects); }
           if (s.teamXp) teamXpRef.current = new Map(Object.entries(s.teamXp));
@@ -703,10 +710,11 @@ export default function Maze({ onEvent, focusTeam, onExtinct, onReset }: { onEve
     restoredRef.current = true;
     const id = setInterval(() => {
       try {
+        const cur = saveRef.current;
         localStorage.setItem('telengard2-save', JSON.stringify({
-          grid, doors: Array.from(doors), player: playerRef.current,
-          companions: companionsRef.current, hp, gold: goldRef.current,
-          level, xp, charLevel, monsters: monstersRef.current, objects: objectsRef.current,
+          grid: cur.grid, doors: Array.from(cur.doors), player: playerRef.current,
+          companions: companionsRef.current, hp: cur.hp, gold: goldRef.current,
+          level: cur.level, xp: cur.xp, charLevel: charLevelRef.current, potions: cur.potions, playerKeys: cur.playerKeys, monsters: monstersRef.current, objects: objectsRef.current,
           teamXp: Object.fromEntries(teamXpRef.current), story: storyValueRef.current,
           chapter: chapterRef.current, lastDominant: lastDominantRef.current,
         }));
@@ -1330,9 +1338,17 @@ export default function Maze({ onEvent, focusTeam, onExtinct, onReset }: { onEve
       <style>{`@keyframes telengard-blink { 0%,100% { opacity: 1; transform: scale(1.15); } 50% { opacity: 0.15; transform: scale(0.9); } } .telengard-player { animation: telengard-blink 0.8s steps(1) infinite; display:inline-block; }`}</style>
       <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 8, marginBottom: 4 }}>
         <strong>🗺️ Labirinto — Livello {level} <span style={{color:'#9ca3af',fontSize:11}}>(finestra scorrevole v4)</span></strong>
-        <button onClick={() => { localStorage.removeItem('telengard2-save'); setSavedMaze(null); setSeed(s => s + 1); setHp(20); setPlayer({ x: 1, y: 1 }); updateCompanions(Array.from({ length: 4 }, () => ({ pos: { x: 1, y: 1 }, hp: 12, icon: '🧙' }))); setGold(0); goldRef.current = 0; setLevel(1); setXp(0); setCharLevel(1); setPotions(1);
+        <button onClick={() => { localStorage.removeItem('telengard2-save'); setSavedMaze(null); setSeed(s => s + 1); setHp(20); setPlayer({ x: 1, y: 1 }); updateCompanions(Array.from({ length: 4 }, (_, i) => ({ pos: { x: 1, y: 1 }, hp: 12 + i * 2, icon: '🧙' }))); setGold(0); goldRef.current = 0; setLevel(1); setXp(0); setCharLevel(1); charLevelRef.current = 1; setPotions(1); setDefending(false); setPlayerKeys(0);
+          setStats(() => { const roll = () => 3 + Math.floor(Math.random() * 16); return { str: roll(), int: roll(), wis: roll(), con: roll(), dex: roll(), cha: roll() }; });
           setExtinctTeams([]); onExtinct?.([]); teamXpRef.current = new Map(); wealthRef.current = new Map();
-          setStory(['Capitolo I — Sei sceso nelle sale di mattoni rossi in cerca della Corona di Telengard. Le razze del dungeon si contendono le zone: sfrutta le loro guerre.']);
+          // Contatori e memorie della vecchia partita: senza azzerarli la prima
+          // Cronaca dichiarava estinti tutti i vecchi team, l'Era continuava e
+          // il prossimo capitolo saltava i numeri.
+          chapterRef.current = 1; lastDominantRef.current = null; eraRef.current = 0;
+          chronicleRef.current = new Map(); lastKillerRef.current = new Map();
+          lastFleeRef.current = new Map(); worldTurnRef.current = 0; trailRef.current = [];
+          const chapterOne = ['Capitolo I — Sei sceso nelle sale di mattoni rossi in cerca della Corona di Telengard. Le razze del dungeon si contendono le zone: sfrutta le loro guerre.'];
+          storyValueRef.current = chapterOne; setStory(chapterOne);
           onReset?.();
           say('Nuovo labirinto generato: tutto riparte da zero.'); }} style={{ ...btn, fontSize: 13, padding: '6px 10px' }}>🎲 Nuovo labirinto</button>
       </div>
