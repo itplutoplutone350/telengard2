@@ -1329,7 +1329,7 @@ export default function Maze({ onEvent, focusTeam, onExtinct }: { onEvent?: (msg
       <style>{`@keyframes telengard-blink { 0%,100% { opacity: 1; transform: scale(1.15); } 50% { opacity: 0.15; transform: scale(0.9); } } .telengard-player { animation: telengard-blink 0.8s steps(1) infinite; display:inline-block; }`}</style>
       <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 8, marginBottom: 4 }}>
         <strong>🗺️ Labirinto — Livello {level} <span style={{color:'#9ca3af',fontSize:11}}>(finestra scorrevole v4)</span></strong>
-        <button onClick={() => { setSeed(s => s + 1); setHp(20); setCompanions(Array.from({ length: 4 }, () => ({ pos: { x: 1, y: 1 }, hp: 12, icon: '🧙' }))); localStorage.removeItem('telengard2-save'); say('Nuovo labirinto generato: la Compagnia riparte come gli altri team.'); }} style={{ ...btn, fontSize: 13, padding: '6px 10px' }}>🎲 Nuovo labirinto</button>
+        <button onClick={() => { localStorage.removeItem('telengard2-save'); setSavedMaze(null); setSeed(s => s + 1); setHp(20); setPlayer({ x: 1, y: 1 }); updateCompanions(Array.from({ length: 4 }, () => ({ pos: { x: 1, y: 1 }, hp: 12, icon: '🧙' }))); say('Nuovo labirinto generato: la Compagnia riparte come gli altri team.'); }} style={{ ...btn, fontSize: 13, padding: '6px 10px' }}>🎲 Nuovo labirinto</button>
       </div>
       {/* Statistiche del mondo SOPRA quelle del tuo team, su righe separate:
           nella stessa riga flex si mescolavano e su schermo stretto l'ordine cambiava. */}
