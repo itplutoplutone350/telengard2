@@ -730,6 +730,7 @@ export default function Maze({ onEvent, focusTeam, onExtinct, onReset }: { onEve
           if (s.lastKiller) lastKillerRef.current = new Map(Object.entries(s.lastKiller));
           if (Array.isArray(s.story) && s.story.length) setStory(s.story);
           if (typeof s.chapter === 'number') chapterRef.current = s.chapter;
+          if (typeof s.era === 'number') { eraRef.current = s.era; setEra(s.era); }
           if (s.lastDominant) lastDominantRef.current = s.lastDominant;
           setMessage('💾 Partita ripresa da dove l\'avevi lasciata.');
         }
@@ -745,7 +746,7 @@ export default function Maze({ onEvent, focusTeam, onExtinct, onReset }: { onEve
           level: cur.level, xp: cur.xp, charLevel: charLevelRef.current, potions: cur.potions, playerKeys: cur.playerKeys, monsters: monstersRef.current, objects: objectsRef.current,
           teamXp: Object.fromEntries(teamXpRef.current), extinctTeams: extinctRef.current,
           lastKiller: Object.fromEntries(lastKillerRef.current), story: storyValueRef.current,
-          chapter: chapterRef.current, lastDominant: lastDominantRef.current,
+          chapter: chapterRef.current, era: eraRef.current, lastDominant: lastDominantRef.current,
         }));
       } catch {}
     }, 5000);
@@ -1376,7 +1377,7 @@ export default function Maze({ onEvent, focusTeam, onExtinct, onReset }: { onEve
           // Contatori e memorie della vecchia partita: senza azzerarli la prima
           // Cronaca dichiarava estinti tutti i vecchi team, l'Era continuava e
           // il prossimo capitolo saltava i numeri.
-          chapterRef.current = 1; lastDominantRef.current = null; eraRef.current = 0;
+          chapterRef.current = 1; lastDominantRef.current = null; eraRef.current = 0; setEra(0);
           chronicleRef.current = new Map(); lastKillerRef.current = new Map();
           lastFleeRef.current = new Map(); worldTurnRef.current = 0; trailRef.current = [];
           const chapterOne = ['Capitolo I — Sei sceso nelle sale di mattoni rossi in cerca della Corona di Telengard. Le razze del dungeon si contendono le zone: sfrutta le loro guerre.'];
@@ -1392,8 +1393,8 @@ export default function Maze({ onEvent, focusTeam, onExtinct, onReset }: { onEve
       {(() => {
         return (<div ref={storyRef} style={{ background: '#1c1917', border: '1px solid #7f1d1d', borderRadius: 6, padding: '8px 10px', marginBottom: 8, fontSize: 13, color: '#fde68a', height: 72, overflowY: 'auto', lineHeight: '18px' }}>{story.map((s, idx) => <div key={idx}>📜 {s}</div>)}</div>);
       })()}
-      <div style={{ textAlign: 'right', marginBottom: 4 }}>
-        <span style={{ display: 'inline-block', background: '#1c1917', border: '1px solid #7f1d1d', borderRadius: 6, padding: '2px 10px', fontSize: 15, color: '#fde68a', fontWeight: 'bold' }}>{era}</span>
+      <div style={{ textAlign: 'center', marginBottom: 4 }}>
+        <span style={{ display: 'inline-block', background: '#1c1917', border: '1px solid #7f1d1d', borderRadius: 6, padding: '2px 12px', fontSize: 15, color: '#fde68a', fontWeight: 'bold' }}>⏳ Era {era}</span>
       </div>
       <div style={{ border: '2px solid #374151', background: '#030712', lineHeight: 0 }}>
         <canvas ref={canvasRef} width={VIEW_W * CELL} height={VIEW_H * CELL}
