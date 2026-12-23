@@ -242,9 +242,9 @@ function teamColors(team: string): { wall: string; wallDark: string; road: strin
   for (let i = 0; i < team.length; i++) h = (h * 31 + team.charCodeAt(i)) % 360;
   return {
     // Un solo colore per team: strada chiara, muri stessa tinta più scura
-    wall: `hsl(${h}, 38%, 34%)`,
-    wallDark: `hsl(${h}, 38%, 26%)`,
-    road: `hsl(${h}, 38%, 50%)`,
+    wall: `hsl(${h}, 22%, 30%)`,
+    wallDark: `hsl(${h}, 22%, 22%)`,
+    road: `hsl(${h}, 20%, 36%)`,
   };
 }
 function teamName(): string {
@@ -760,6 +760,7 @@ export default function Maze({ onEvent, focusTeam, onExtinct, onReset }: { onEve
   const [era, setEra] = useState(0);
   useEffect(() => {
     const id = setInterval(() => {
+      if (document.hidden) return; // standby: mondo in pausa se la finestra non è vista
       worldTurnRef.current += 1;
       const turn = worldTurnRef.current;
       // Porte aperte con chiave: dopo 5 turni si richiudono
