@@ -1079,7 +1079,7 @@ export default function Maze({ onEvent, focusTeam, onExtinct, onReset }: { onEve
           // presidiano la zona intorno a te, nasce un nuovo individuo.
           if (turn % 5 === 0) {
             const guardians = next.filter(c => Math.abs(c.pos.x - playerRef.current.x) + Math.abs(c.pos.y - playerRef.current.y) <= 14);
-            if (guardians.length >= 2) {
+            if (guardians.length + 1 >= 2) { // pluto conta come guardiano della sua base
               // Freno demografico come gli altri team: sopra 260 mostri niente nascita gratuita
               const overcrowded = monstersRef.current.filter(m => m.hp > 0).length > 260;
               const newborns = overcrowded ? Math.floor(goldRef.current / 80) : 1 + Math.floor(goldRef.current / 80);
