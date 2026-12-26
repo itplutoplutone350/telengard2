@@ -185,6 +185,7 @@ export default function Maze({ onEvent, focusTeam, onExtinct, onReset }: { onEve
     'Capitolo I — Sei sceso nelle sale di mattoni rossi in cerca della Corona di Telengard. Le razze del dungeon si contendono le zone: sfrutta le loro guerre.',
   ]);
   useEffect(() => { storyValueRef.current = story; const el = storyRef.current; if (el) el.scrollTop = el.scrollHeight; }, [story]); // ricchezza conquistata per team
+  const playerHomeRef = useRef<Pos | null>(null); // bandiera fissa della Compagnia
   const keysRef = useRef(new Map<string, number>()); // chiavi possedute per team: una si consuma a ogni porta aperta
   const openedDoorsRef = useRef(new Map<string, number>()); // porta -> turno di apertura: si richiude dopo 5 turni
   const [playerKeys, setPlayerKeys] = useState(0);
@@ -402,7 +403,7 @@ export default function Maze({ onEvent, focusTeam, onExtinct, onReset }: { onEve
         ctx.fillText('🚩', (x - camX) * CELL + CELL - 5, (y - camY) * CELL + 6);
       };
       for (const home of Array.from(homes.values())) drawFlag(home.x, home.y);
-      drawFlag(player.x, player.y);
+      drawFlag(playerHomeRef.current?.x ?? player.x, playerHomeRef.current?.y ?? player.y);
       ctx.font = '14px serif';
     }
   }, [grid, doors, monsters, player, objects, exit, camX, camY, blink, VIEW_W, VIEW_H, companions]);
@@ -534,6 +535,7 @@ export default function Maze({ onEvent, focusTeam, onExtinct, onReset }: { onEve
     // La Compagnia appare in un posto casuale, come gli altri team
     const spawn = randomFloor([exit, ...groups.map(m => m.pos)]);
     setPlayer(spawn);
+    playerHomeRef.current = spawn;
     updateCompanions(Array.from({ length: 4 }, () => ({ pos: spawn, hp: 12, icon: '🧙' })));
     // I compagni superstiti scendono con te: ripartono dalla tua casella,
     // non restano nelle coordinate del labirinto precedente (magari in un muro).
@@ -1078,8 +1080,9 @@ export default function Maze({ onEvent, focusTeam, onExtinct, onReset }: { onEve
           // Riproduzione come gli altri team: ogni 5 turni, se almeno 2 compagni
           // presidiano la zona intorno a te, nasce un nuovo individuo.
           if (turn % 5 === 0) {
-            const guardians = next.filter(c => Math.abs(c.pos.x - playerRef.current.x) + Math.abs(c.pos.y - playerRef.current.y) <= 14);
-            if (guardians.length + 1 >= 2) { // pluto conta come guardiano della sua base
+            const home = playerHomeRef.current ?? playerRef.current;
+            const guardians = next.filter(c => Math.abs(c.pos.x - home.x) + Math.abs(c.pos.y - home.y) <= 14);
+            if (guardians.length >= 2) {
               // Freno demografico come gli altri team: sopra 260 mostri niente nascita gratuita
               const overcrowded = monstersRef.current.filter(m => m.hp > 0).length > 260;
               const newborns = overcrowded ? Math.floor(goldRef.current / 80) : 1 + Math.floor(goldRef.current / 80);
@@ -1087,8 +1090,8 @@ export default function Maze({ onEvent, focusTeam, onExtinct, onReset }: { onEve
                 // Sparsi intorno a te, tutti 🧙 come te, non impilati sulla tua casella.
                 const ring = [{dx:0,dy:1},{dx:1,dy:0},{dx:0,dy:-1},{dx:-1,dy:0},{dx:1,dy:1},{dx:-1,dy:1},{dx:1,dy:-1},{dx:-1,dy:-1}];
                 const d = ring[n % ring.length];
-                const cand = { x: playerRef.current.x + d.dx * (1 + Math.floor(n / ring.length)), y: playerRef.current.y + d.dy * (1 + Math.floor(n / ring.length)) };
-                next.push({ pos: isFloor(cand.x, cand.y) ? cand : playerRef.current, hp: 12 + charLevelRef.current * 2, icon: '🧙' });
+                const cand = { x: home.x + d.dx * (1 + Math.floor(n / ring.length)), y: home.y + d.dy * (1 + Math.floor(n / ring.length)) };
+                next.push({ pos: isFloor(cand.x, cand.y) ? cand : home, hp: 12 + charLevelRef.current * 2, icon: '🧙' });
               }
               // Sopra il freno ogni nascita si paga 80, come i team mostri:
               // prima con 80-159 oro nasceva 1 compagno gratis ogni 5 turni
