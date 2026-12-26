@@ -123,9 +123,17 @@ function teamName(): string {
 }
 
 
+let sharedCtx: AudioContext | null = null;
+function audioCtx(): AudioContext | null {
+  try {
+    if (!sharedCtx) sharedCtx = new (window.AudioContext || (window as any).webkitAudioContext)();
+    if (sharedCtx.state === 'suspended') sharedCtx.resume();
+    return sharedCtx;
+  } catch { return null; }
+}
 function playTone(freq: number, dur: number, type: OscillatorType = 'sine', gain = 0.15, when = 0) {
   try {
-    const ctx = new (window.AudioContext || (window as any).webkitAudioContext)();
+    const ctx = audioCtx(); if (!ctx) return;
     const o = ctx.createOscillator(); const g = ctx.createGain();
     o.type = type; o.frequency.value = freq;
     g.gain.setValueAtTime(gain, ctx.currentTime + when);
@@ -621,6 +629,7 @@ export default function Maze({ onEvent, focusTeam, onExtinct, onReset }: { onEve
   const charLevelRef = useRef(charLevel); useEffect(() => { charLevelRef.current = charLevel; }, [charLevel]);
   useEffect(() => { playerRef.current = player; }, [player]);
   useEffect(() => { if (hp <= 0) siren(); }, [hp]);
+  useEffect(() => { const unlock = () => audioCtx(); window.addEventListener('pointerdown', unlock); window.addEventListener('keydown', unlock); return () => { window.removeEventListener('pointerdown', unlock); window.removeEventListener('keydown', unlock); }; }, []);
   const monstersRef = useRef<Monster[]>([]);
   const restoredRef = useRef(false);
   // Salvataggio automatico: su mobile Chrome la scheda può essere ricaricata
