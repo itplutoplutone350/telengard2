@@ -547,7 +547,6 @@ export default function Maze({ onEvent, focusTeam, onExtinct, onReset }: { onEve
     // I compagni superstiti scendono con te: ripartono dalla tua casella,
     // non restano nelle coordinate del labirinto precedente (magari in un muro).
     trailRef.current = [];
-    updateCompanions(companionsRef.current.map(c => ({ ...c, pos: { x: 1, y: 1 } })));
   }, [seed, exit, randomFloor, level]);
 
   // Sopra la mappa va solo la prima riga: un elenco team intero lì
