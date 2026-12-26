@@ -886,6 +886,8 @@ export default function Maze({ onEvent, focusTeam, onExtinct, onReset }: { onEve
         // 📜 Cronaca storica: ogni 6 turni (30 secondi) il racconto del mondo
         if (turn % 6 === 0 && ms.length) {
           eraRef.current += 1; setEra(eraRef.current);
+          const dungeonLevel = Math.min(10, 1 + Math.floor(eraRef.current / 5));
+          setLevel(prev => { if (dungeonLevel > prev) say(`⬇️ Il dungeon scende al livello ${dungeonLevel}: i nuovi mostri saranno più forti!`); return Math.max(prev, dungeonLevel); });
           const byTeam = new Map<string, Monster[]>();
           for (const m of ms) byTeam.set(m.team, [...(byTeam.get(m.team) ?? []), m]);
           const standings = Array.from(byTeam.entries()).map(([team, members]) => ({
