@@ -86,6 +86,19 @@ function generateMaze(): { grid: boolean[][]; doors: Set<string> } {
       if (west < 3 && cx > 0) { grid[cy * 2 + 1][cx * 2] = false; if (west === 2) doors.add(`${cx * 2},${cy * 2 + 1}`); }
     }
   }
+  // Struttura sopra la base Telengard: stanze di dimensioni varie scavate
+  // nella griglia, così dall'alto ci sono zone riconoscibili per i team.
+  type Room = { x: number; y: number; w: number; h: number };
+  const rooms: Room[] = [];
+  for (let attempt = 0; attempt < 900 && rooms.length < 90; attempt++) {
+    const rw = 3 + Math.floor(Math.random() * 7);
+    const rh = 3 + Math.floor(Math.random() * 5);
+    const rx = 1 + Math.floor(Math.random() * (GW - rw - 2));
+    const ry = 1 + Math.floor(Math.random() * (GH - rh - 2));
+    if (rooms.some(r => !(rx + rw + 1 <= r.x || r.x + r.w + 1 <= rx || ry + rh + 1 <= r.y || r.y + r.h + 1 <= ry))) continue;
+    rooms.push({ x: rx, y: ry, w: rw, h: rh });
+    for (let y = ry; y < ry + rh; y++) for (let x = rx; x < rx + rw; x++) { grid[y][x] = false; doors.delete(`${x},${y}`); }
+  }
   return { grid, doors };
 }
 
