@@ -110,9 +110,9 @@ function teamColors(team: string): { wall: string; wallDark: string; road: strin
   for (let i = 0; i < team.length; i++) h = (h * 31 + team.charCodeAt(i)) % 360;
   return {
     // Un solo colore per team: strada chiara, muri stessa tinta più scura
-    wall: `hsl(${h}, 22%, 30%)`,
+    wall: `hsl(${h}, 18%, 26%)`,
     wallDark: `hsl(${h}, 22%, 22%)`,
-    road: `hsl(${h}, 20%, 36%)`,
+    road: `hsl(${h}, 16%, 30%)`,
   };
 }
 function teamName(): string {
@@ -329,7 +329,15 @@ export default function Maze({ onEvent, focusTeam, onExtinct, onReset }: { onEve
     ctx.textBaseline = 'middle';
     const drawIcon = (icon: string, x: number, y: number) => {
       if (x < camX || x >= camX + VIEW_W || y < camY || y >= camY + VIEW_H) return;
-      ctx.fillText(icon, (x - camX) * CELL + CELL / 2, (y - camY) * CELL + CELL / 2 + 1);
+      const px = (x - camX) * CELL + CELL / 2, py = (y - camY) * CELL + CELL / 2 + 1;
+      // Alone scuro dietro l'icona: stacca dai colori di zona
+      ctx.save();
+      ctx.shadowColor = 'rgba(0,0,0,0.95)';
+      ctx.shadowBlur = 4;
+      ctx.fillText(icon, px, py);
+      ctx.fillText(icon, px, py);
+      ctx.restore();
+      ctx.fillText(icon, px, py);
     };
     for (const key of Array.from(doors)) { const [x, y] = key.split(',').map(Number); drawIcon(openedDoorsRef.current.has(key) ? '🔓' : '🚪', x, y); }
     drawIcon('🏁', exit.x, exit.y);
