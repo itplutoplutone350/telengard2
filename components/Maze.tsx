@@ -1252,20 +1252,7 @@ export default function Maze({ onEvent, focusTeam, onExtinct, onReset }: { onEve
     <div style={{ background: '#111827', padding: 12, borderRadius: 8, marginBottom: 16 }}>
       <style>{`@keyframes telengard-blink { 0%,100% { opacity: 1; transform: scale(1.15); } 50% { opacity: 0.15; transform: scale(0.9); } } .telengard-player { animation: telengard-blink 0.8s steps(1) infinite; display:inline-block; }`}</style>
       <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 8, marginBottom: 4 }}>
-        <strong>🗺️ Labirinto — Livello {level} <span style={{color:'#9ca3af',fontSize:11}}>(finestra scorrevole v4)</span></strong>
-        <button onClick={() => { localStorage.removeItem('telengard2-save'); setSavedMaze(null); setSeed(s => s + 1); setHp(20); setPlayer({ x: 1, y: 1 }); updateCompanions(Array.from({ length: 4 }, (_, i) => ({ pos: { x: 1, y: 1 }, hp: 12 + i * 2, icon: '🧙' }))); setGold(0); goldRef.current = 0; setLevel(1); setXp(0); setCharLevel(1); charLevelRef.current = 1; setPotions(1); setDefending(false); setPlayerKeys(0);
-          setStats(() => { const roll = () => 3 + Math.floor(Math.random() * 16); return { str: roll(), int: roll(), wis: roll(), con: roll(), dex: roll(), cha: roll() }; });
-          extinctRef.current = []; setExtinctTeams([]); onExtinct?.([]); teamXpRef.current = new Map(); wealthRef.current = new Map();
-          // Contatori e memorie della vecchia partita: senza azzerarli la prima
-          // Cronaca dichiarava estinti tutti i vecchi team, l'Era continuava e
-          // il prossimo capitolo saltava i numeri.
-          chapterRef.current = 1; lastDominantRef.current = null; eraRef.current = 0; setEra(0);
-          chronicleRef.current = new Map(); lastKillerRef.current = new Map();
-          lastFleeRef.current = new Map(); worldTurnRef.current = 0; trailRef.current = [];
-          const chapterOne = ['Capitolo I — Sei sceso nelle sale di mattoni rossi in cerca della Corona di Telengard. Le razze del dungeon si contendono le zone: sfrutta le loro guerre.'];
-          storyValueRef.current = chapterOne; setStory(chapterOne);
-          onReset?.();
-          say('Nuovo labirinto generato: tutto riparte da zero.'); }} style={{ ...btn, fontSize: 13, padding: '6px 10px' }}>🎲 Nuovo labirinto</button>
+        <strong>🗺️ Labirinto — Livello {level}</strong>
       </div>
       {/* Statistiche del mondo SOPRA quelle del tuo team, su righe separate:
           nella stessa riga flex si mescolavano e su schermo stretto l'ordine cambiava. */}
@@ -1330,6 +1317,21 @@ export default function Maze({ onEvent, focusTeam, onExtinct, onReset }: { onEve
         <button style={{ ...btn, fontSize: 14 }} onClick={drinkPotion}>🧪 Pozione (E)</button>
         <button style={{ ...btn, fontSize: 14 }} onClick={flee}>🏃 Fuggi (R)</button>
         <button style={{ ...btn, fontSize: 14 }} onClick={listTeams}>📋 Elenco team (L)</button>
+      </div>
+      <div style={{ display: 'flex', justifyContent: 'center', marginTop: 8 }}>
+        <button onClick={() => { localStorage.removeItem('telengard2-save'); setSavedMaze(null); setSeed(s => s + 1); setHp(20); setPlayer({ x: 1, y: 1 }); updateCompanions(Array.from({ length: 4 }, (_, i) => ({ pos: { x: 1, y: 1 }, hp: 12 + i * 2, icon: '🧙' }))); setGold(0); goldRef.current = 0; setLevel(1); setXp(0); setCharLevel(1); charLevelRef.current = 1; setPotions(1); setDefending(false); setPlayerKeys(0);
+          setStats(() => { const roll = () => 3 + Math.floor(Math.random() * 16); return { str: roll(), int: roll(), wis: roll(), con: roll(), dex: roll(), cha: roll() }; });
+          extinctRef.current = []; setExtinctTeams([]); onExtinct?.([]); teamXpRef.current = new Map(); wealthRef.current = new Map();
+          // Contatori e memorie della vecchia partita: senza azzerarli la prima
+          // Cronaca dichiarava estinti tutti i vecchi team, l'Era continuava e
+          // il prossimo capitolo saltava i numeri.
+          chapterRef.current = 1; lastDominantRef.current = null; eraRef.current = 0; setEra(0);
+          chronicleRef.current = new Map(); lastKillerRef.current = new Map();
+          lastFleeRef.current = new Map(); worldTurnRef.current = 0; trailRef.current = [];
+          const chapterOne = ['Capitolo I — Sei sceso nelle sale di mattoni rossi in cerca della Corona di Telengard. Le razze del dungeon si contendono le zone: sfrutta le loro guerre.'];
+          storyValueRef.current = chapterOne; setStory(chapterOne);
+          onReset?.();
+          say('Nuovo labirinto generato: tutto riparte da zero.'); }} style={{ ...btn, fontSize: 13, padding: '6px 10px' }}>🎲 Nuovo labirinto</button>
       </div>
       <div style={{ textAlign: 'center', fontSize: 12, color: '#9ca3af', marginTop: 6 }}>
         STR {stats.str} INT {stats.int} WIS {stats.wis} CON {stats.con} DEX {stats.dex} CHA {stats.cha} · Movimento frecce/WASD · ⚔️ F · 🛡️ Q · 🧪 E · 🏃 R
