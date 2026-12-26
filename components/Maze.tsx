@@ -148,6 +148,7 @@ export default function Maze({ onEvent, focusTeam, onExtinct, onReset }: { onEve
   const [level, setLevel] = useState(1);
   const [potions, setPotions] = useState(1);
   const [defending, setDefending] = useState(false);
+  const [birthsDeaths, setBirthsDeaths] = useState({ births: 0, deaths: 0 });
   const [message, setMessage] = useState('Esplora il labirinto: frecce, WASD o pulsanti. I mostri possono apparire a caso e si muovono.');
   type Monster = { pos: Pos; icon: string; hp: number; name: string; rank: number; mlevel: number; undead: boolean; special: string; revealed: boolean; home: Pos; group: string; team: string };
   const [monsters, setMonsters] = useState<Monster[]>([]);
@@ -1061,7 +1062,7 @@ export default function Maze({ onEvent, focusTeam, onExtinct, onReset }: { onEve
             });
           }
           const fallen = next.filter(c => c.hp <= 0);
-          if (fallen.length) say(`💀 ${fallen.length} compagno/i della [[${PLAYER_TEAM}]] è caduto in battaglia.`, 'info', true);
+          if (fallen.length) { setBirthsDeaths(bd => ({ ...bd, deaths: bd.deaths + fallen.length })); say(`💀 ${fallen.length} compagno/i della [[${PLAYER_TEAM}]] è caduto in battaglia.`, 'info', true); }
           next = next.filter(c => c.hp > 0);
           // Riproduzione come gli altri team: ogni 5 turni, se almeno 2 compagni
           // presidiano la zona intorno a te, nasce un nuovo individuo.
@@ -1083,6 +1084,7 @@ export default function Maze({ onEvent, focusTeam, onExtinct, onReset }: { onEve
               // senza scalare nulla. Sotto il freno la prima è gratuita.
               const paidBirths = overcrowded ? newborns : Math.max(0, newborns - 1);
               if (paidBirths > 0) { goldRef.current -= paidBirths * 80; setGold(g => Math.max(0, g - paidBirths * 80)); }
+              if (newborns > 0) setBirthsDeaths(bd => ({ ...bd, births: bd.births + newborns }));
               if (newborns > 0) say(`🐣 La Compagnia si riproduce: ${newborns} nuovo/i compagno/i, ora siete ${next.length + 1} in tutto.`, 'info', true);
             } else if (next.length === 0) {
               next.push({ pos: playerRef.current, hp: 14, icon: '🧙' });
@@ -1257,7 +1259,7 @@ export default function Maze({ onEvent, focusTeam, onExtinct, onReset }: { onEve
       {/* Statistiche del mondo SOPRA quelle del tuo team, su righe separate:
           nella stessa riga flex si mescolavano e su schermo stretto l'ordine cambiava. */}
       <div style={{ fontSize: 13, color: '#93c5fd', marginBottom: 14 }}>🌍 Mondo · Popolazione {monsters.length + companions.length + 1} · Team {new Set(monsters.map(m => m.team)).size + 1} · Mostri {monsters.length}</div>
-      <div style={{ fontSize: 13, marginBottom: 8 }}>👥 Compagnia {companions.length + 1} · 🏆 Liv. team {teamLevel(PLAYER_TEAM)} ({teamXpRef.current.get(PLAYER_TEAM) ?? 0} XP) · ❤️ HP {hp} · ⭐ Liv. {charLevel} ({xp} XP) · 💰 Oro {gold} · 🧪 {potions}{playerKeys > 0 ? ` · 🗝️×${playerKeys}` : ''}{defending ? ' · 🛡️' : ''}</div>
+      <div style={{ fontSize: 13, marginBottom: 8 }}>👥 Compagnia {companions.length + 1} (🐣{birthsDeaths.births}/💀{birthsDeaths.deaths}) · 🏆 Liv. team {teamLevel(PLAYER_TEAM)} ({teamXpRef.current.get(PLAYER_TEAM) ?? 0} XP) · ❤️ HP {hp} · ⭐ Liv. {charLevel} ({xp} XP) · 💰 Oro {gold} · 🧪 {potions}{playerKeys > 0 ? ` · 🗝️×${playerKeys}` : ''}{defending ? ' · 🛡️' : ''}</div>
 
       {(() => {
         return (<div ref={storyRef} style={{ background: '#1c1917', border: '1px solid #7f1d1d', borderRadius: 6, padding: '8px 10px', marginBottom: 8, fontSize: 13, color: '#fde68a', height: 72, overflowY: 'auto', lineHeight: '18px' }}>{story.map((s, idx) => <div key={idx}>📜 {s}</div>)}</div>);
