@@ -979,6 +979,7 @@ export default function Maze({ onEvent, focusTeam, onExtinct, onReset }: { onEve
               const dmg = 2 + Math.floor(Math.random() * 5);
               enemy.hp -= dmg;
               c.hp -= Math.max(0, Math.floor(Math.random() * 3));
+              say(`⚔️ Un compagno della [[${PLAYER_TEAM}]] combatte ${enemy.icon} ${enemy.name} ([[${enemy.team}]]): infligge ${dmg} danni.`, 'info', true);
               if (enemy.hp <= 0) { recordKill(enemy.team, PLAYER_TEAM, ms.some(o => o !== enemy && o.team === enemy.team && o.hp > 0)); partyKilled = true; say(`🛡️ Un compagno della [[${PLAYER_TEAM}]] uccide ${enemy.icon} ${enemy.name}!`, 'info', true); const up = awardTeamXp(PLAYER_TEAM, enemy.mlevel * enemy.rank * 10); if (up) say(up, 'info', true); }
             }
           }
