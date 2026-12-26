@@ -66,169 +66,24 @@ function telengardParalyzeChance(rank: number): number {
 // Labirinto a caselle: true = muro, false = pavimento.
 // Grafica e movimento leggono LA STESSA casella: se vedi pavimento, ci puoi andare.
 function generateMaze(): { grid: boolean[][]; doors: Set<string> } {
+  // Algoritmo originale Telengard (BASIC, subroutine 10010): ogni stanza
+  // ricava muri/porte nord e ovest da una formula deterministica sulle
+  // coordinate. Costanti originali: la mappa è la stessa a ogni partita.
+  const XO = 1.6915, YO = 1.4278, ZO = 1.2462, Z = 1;
   const grid: boolean[][] = Array.from({ length: GH }, () => Array(GW).fill(true));
-  const stack: Pos[] = [{ x: 0, y: 0 }];
-  const visited = new Set<string>(['0,0']);
-  grid[1][1] = false;
-  const dirs = [{ dx: 0, dy: -1 }, { dx: 1, dy: 0 }, { dx: 0, dy: 1 }, { dx: -1, dy: 0 }];
-  while (stack.length) {
-    const cur = stack[stack.length - 1];
-    const options = dirs.filter(d => {
-      const nx = cur.x + d.dx, ny = cur.y + d.dy;
-      return nx >= 0 && nx < COLS && ny >= 0 && ny < ROWS && !visited.has(`${nx},${ny}`);
-    });
-    if (!options.length) { stack.pop(); continue; }
-    const d = options[Math.floor(Math.random() * options.length)];
-    const nx = cur.x + d.dx, ny = cur.y + d.dy;
-    grid[cur.y * 2 + 1 + d.dy][cur.x * 2 + 1 + d.dx] = false; // muro tra le due celle
-    grid[ny * 2 + 1][nx * 2 + 1] = false;
-    visited.add(`${nx},${ny}`);
-    stack.push({ x: nx, y: ny });
-  }
-  // Stanze medie/piccole, distinte: niente sovrapposizioni (con 1 casella di
-  // distacco), altrimenti si fondono in un unico spazio aperto e le porte
-  // si aggirano sempre senza chiave.
-  type Room = { x: number; y: number; w: number; h: number };
-  const rooms: Room[] = [];
-  for (let attempt = 0; attempt < 800 && rooms.length < 140; attempt++) {
-    const rw = 3 + Math.floor(Math.random() * 5);
-    const rh = 3 + Math.floor(Math.random() * 4);
-    const rx = 1 + Math.floor(Math.random() * (GW - rw - 2));
-    const ry = 1 + Math.floor(Math.random() * (GH - rh - 2));
-    if (rx <= 6 && ry <= 6) continue; // libera la zona di partenza
-    if (rooms.some(r => !(rx + rw + 1 <= r.x || r.x + r.w + 1 <= rx || ry + rh + 1 <= r.y || r.y + r.h + 1 <= ry))) continue;
-    rooms.push({ x: rx, y: ry, w: rw, h: rh });
-    for (let y = ry; y < ry + rh; y++) for (let x = rx; x < rx + rw; x++) grid[y][x] = false;
-  }
-  // Aperture extra per giri alternativi: labirinto meno tortuoso.
-  for (let i = 0; i < 260; i++) {
-    const x = 1 + Math.floor(Math.random() * (GW - 2));
-    const y = 1 + Math.floor(Math.random() * (GH - 2));
-    if ((x % 2 === 0) !== (y % 2 === 0)) grid[y][x] = false;
-  }
   const doors = new Set<string>();
-  // Una stanza su quattro è chiusa davvero: le caselle di bordo che confinano con
-  // l'esterno diventano muro, tranne al massimo 2 ingressi con porta. Senza
-  // chiave non si entra (e non si aggira la porta dalla casella accanto).
-  rooms.forEach((room, idx) => {
-    if (idx % 4 !== 0) return;
-    const boundary: Pos[] = [];
-    for (let y = room.y; y < room.y + room.h; y++) {
-      for (let x = room.x; x < room.x + room.w; x++) {
-        const touchesOutside = dirs.some(d => {
-          const nx = x + d.dx, ny = y + d.dy;
-          const inside = nx >= room.x && nx < room.x + room.w && ny >= room.y && ny < room.y + room.h;
-          return !inside && nx >= 0 && nx < GW && ny >= 0 && ny < GH && !grid[ny][nx];
-        });
-        if (touchesOutside) boundary.push({ x, y });
-      }
-    }
-    for (let i = boundary.length - 1; i > 0; i--) {
-      const j = Math.floor(Math.random() * (i + 1));
-      [boundary[i], boundary[j]] = [boundary[j], boundary[i]];
-    }
-    boundary.forEach((cell, i) => {
-      if (i < 2) doors.add(`${cell.x},${cell.y}`);
-      else grid[cell.y][cell.x] = true;
-    });
-  });
-  // Ripara eventuali zone isolate: apri il muro che le separa dalla zona
-  // raggiungibile, ma come porta chiusa, così restano zone da chiave.
-  // BFS su indici interi: la generazione deve restare rapida anche su mobile.
-  const bfsFromStart = (blockedDoors: boolean): Uint8Array => {
-    const seen = new Uint8Array(GW * GH);
-    const queue = new Int32Array(GW * GH);
-    let head = 0, tail = 0;
-    seen[GW + 1] = 1; queue[tail++] = GW + 1;
-    while (head < tail) {
-      const cur = queue[head++];
-      const cx = cur % GW, cy = Math.floor(cur / GW);
-      for (const d of dirs) {
-        const nx = cx + d.dx, ny = cy + d.dy;
-        if (nx < 0 || nx >= GW || ny < 0 || ny >= GH) continue;
-        const ni = ny * GW + nx;
-        if (seen[ni] || grid[ny][nx]) continue;
-        if (blockedDoors && doors.has(`${nx},${ny}`)) continue;
-        seen[ni] = 1; queue[tail++] = ni;
-      }
-    }
-    return seen;
-  };
-  {
-    const seen = bfsFromStart(false);
-    const assigned = new Uint8Array(GW * GH);
-    const components: number[][] = [];
-    for (let y = 1; y < GH - 1; y++) {
-      for (let x = 1; x < GW - 1; x++) {
-        const start = y * GW + x;
-        if (grid[y][x] || seen[start] || assigned[start]) continue;
-        const comp: number[] = [];
-        const queue = [start]; assigned[start] = 1;
-        while (queue.length) {
-          const cur = queue.pop()!; comp.push(cur);
-          const cx = cur % GW, cy = Math.floor(cur / GW);
-          for (const d of dirs) {
-            const nx = cx + d.dx, ny = cy + d.dy, ni = ny * GW + nx;
-            if (nx > 0 && nx < GW - 1 && ny > 0 && ny < GH - 1 && !grid[ny][nx] && !seen[ni] && !assigned[ni]) {
-              assigned[ni] = 1; queue.push(ni);
-            }
-          }
-        }
-        components.push(comp);
-      }
-    }
-    let pending = components;
-    for (let pass = 0; pass < 10 && pending.length; pass++) {
-      const still: number[][] = [];
-      for (const comp of pending) {
-        let opened = false;
-        for (const cur of comp) {
-          const cx = cur % GW, cy = Math.floor(cur / GW);
-          for (const d of dirs) {
-            const wx = cx + d.dx, wy = cy + d.dy, bx = cx + d.dx * 2, by = cy + d.dy * 2;
-            if (bx >= 0 && bx < GW && by >= 0 && by < GH && grid[wy][wx] && seen[by * GW + bx]) {
-              grid[wy][wx] = false; doors.add(`${wx},${wy}`); opened = true; break;
-            }
-          }
-          if (opened) break;
-        }
-        if (opened) for (const cur of comp) seen[cur] = 1;
-        else still.push(comp);
-      }
-      if (still.length === pending.length) {
-        // Nessuna apertura verso la zona raggiungibile: pavimento isolato, diventa muro.
-        for (const comp of still) for (const cur of comp) grid[Math.floor(cur / GW)][cur % GW] = true;
-        break;
-      }
-      pending = still;
-    }
-  }
-  // Porte chiuse nei corridoi stretti, con un tetto totale più basso e mai
-  // vicino alla partenza.
-  for (let i = 0; i < 4000 && doors.size < 140; i++) {
-    const x = 1 + Math.floor(Math.random() * (GW - 2));
-    const y = 1 + Math.floor(Math.random() * (GH - 2));
-    if (grid[y][x] || Math.abs(x - 1) + Math.abs(y - 1) < 10) continue;
-    const vertical = grid[y][x - 1] && grid[y][x + 1] && !grid[y - 1][x] && !grid[y + 1][x];
-    const horizontal = grid[y - 1][x] && grid[y + 1][x] && !grid[y][x - 1] && !grid[y][x + 1];
-    if (vertical || horizontal) doors.add(`${x},${y}`);
-  }
-  // Garanzia di esplorazione: senza chiavi deve essere raggiungibile almeno
-  // il 40% del pavimento (lì nascono le chiavi). Se le porte chiudono troppo,
-  // togli qualche porta di frontiera finché la zona si apre.
-  const floorTotal = grid.reduce((sum, row) => sum + row.filter(cell => !cell).length, 0);
-  for (let guard = 0; guard < 40; guard++) {
-    const seen = bfsFromStart(true);
-    let reached = 0;
-    for (let i = 0; i < seen.length; i++) reached += seen[i];
-    if (reached >= floorTotal * 0.4) break;
-    const frontier = Array.from(doors).filter(key => {
-      const [x, y] = key.split(',').map(Number);
-      return dirs.some(d => seen[(y + d.dy) * GW + (x + d.dx)]);
-    });
-    if (!frontier.length) break;
-    for (let i = 0; i < Math.min(5, frontier.length); i++) {
-      doors.delete(frontier[Math.floor(Math.random() * frontier.length)]);
+  for (let cy = 0; cy < ROWS; cy++) {
+    for (let cx = 0; cx < COLS; cx++) {
+      const x = cx + 1, y = cy + 1;
+      const q = x * XO + y * YO + Z * ZO + x * YO + y * ZO + Z * XO;
+      let hi = Math.floor(q) & 0xff;
+      if (x === 1 || x === COLS) hi |= 12;
+      if (y === 1 || y === ROWS) hi |= 3;
+      const north = hi & 3;        // 0,1 = aperto, 2 = porta, 3 = muro
+      const west = (hi >> 2) & 3;
+      grid[cy * 2 + 1][cx * 2 + 1] = false;
+      if (north < 3 && cy > 0) { grid[cy * 2][cx * 2 + 1] = false; if (north === 2) doors.add(`${cx * 2 + 1},${cy * 2}`); }
+      if (west < 3 && cx > 0) { grid[cy * 2 + 1][cx * 2] = false; if (west === 2) doors.add(`${cx * 2},${cy * 2 + 1}`); }
     }
   }
   return { grid, doors };
