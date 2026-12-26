@@ -75,7 +75,7 @@ function generateMaze(): { grid: boolean[][]; doors: Set<string> } {
   for (let cy = 0; cy < ROWS; cy++) {
     for (let cx = 0; cx < COLS; cx++) {
       const x = cx + 1, y = cy + 1;
-      const q = x * XO + y * YO + Z * ZO + x * YO + y * ZO + Z * XO;
+      const q = x * XO + y * YO + Z * ZO + x * YO + y * ZO + Z * XO + Math.sin(x * 12.9898 + y * 78.233) * 43.758; // rompe la periodicità visibile dall'alto
       let hi = Math.floor(q) & 0xff;
       if (x === 1 || x === COLS) hi |= 12;
       if (y === 1 || y === ROWS) hi |= 3;
