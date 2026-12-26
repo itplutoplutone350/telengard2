@@ -1371,7 +1371,7 @@ export default function Maze({ onEvent, focusTeam, onExtinct, onReset }: { onEve
         <button style={{ ...btn, fontSize: 14 }} onClick={listTeams}>📋 Elenco team (L)</button>
       </div>
       <div style={{ display: 'flex', justifyContent: 'center', marginTop: 8 }}>
-        <button onClick={() => { localStorage.removeItem('telengard2-save'); setSavedMaze(null); setSeed(s => s + 1); setHp(20); setPlayer({ x: 1, y: 1 }); updateCompanions(Array.from({ length: 4 }, (_, i) => ({ pos: { x: 1, y: 1 }, hp: 12 + i * 2, icon: '🧙' }))); setGold(0); goldRef.current = 0; setLevel(1); setXp(0); setCharLevel(1); charLevelRef.current = 1; setPotions(1); setDefending(false); setPlayerKeys(0);
+        <button onClick={() => { localStorage.removeItem('telengard2-save'); setSavedMaze(null); setSeed(s => s + 1); setHp(20); setPlayer({ x: 1, y: 1 }); updateCompanions(Array.from({ length: 4 }, (_, i) => ({ pos: { x: 1, y: 1 }, hp: 12 + i * 2, icon: '🧙' }))); setGold(0); goldRef.current = 0; setLevel(1); setXp(0); setCharLevel(1); charLevelRef.current = 1; setPotions(1); setDefending(false); setPlayerKeys(0); birthsDeathsRef.current = { births: 0, deaths: 0 }; setBirthsDeathsState({ births: 0, deaths: 0 });
           setStats(() => { const roll = () => 3 + Math.floor(Math.random() * 16); return { str: roll(), int: roll(), wis: roll(), con: roll(), dex: roll(), cha: roll() }; });
           extinctRef.current = []; setExtinctTeams([]); onExtinct?.([]); teamXpRef.current = new Map(); wealthRef.current = new Map();
           // Contatori e memorie della vecchia partita: senza azzerarli la prima
