@@ -105,9 +105,12 @@ function generateMaze(): { grid: boolean[][]; doors: Set<string> } {
 const TEAM_PREFIX = ['Artigli', 'Zanne', 'Ombre', 'Corone', 'Lame', 'Fiamme', 'Ossa', 'Venti', 'Rocce', 'Nebbie', 'Tuoni', 'Spine'];
 const TEAM_SUFFIX = ['del Buio', 'di Sangue', 'del Nord', 'della Cripta', 'di Ferro', 'del Vuoto', 'della Luna', 'del Profondo', 'di Cenere', 'del Silenzio'];
 // Due colori per team: uno per i muri della zona, uno per la strada.
+const teamHue = new Map<string, number>();
 function teamColors(team: string): { wall: string; wallDark: string; road: string } {
-  let h = 0;
-  for (let i = 0; i < team.length; i++) h = (h * 31 + team.charCodeAt(i)) % 360;
+  // Tinte assegnate in ordine con passo aureo: team vicini nell'elenco
+  // (e quindi spesso confinanti) ricevono colori molto diversi.
+  if (!teamHue.has(team)) teamHue.set(team, (teamHue.size * 137.508) % 360);
+  const h = teamHue.get(team)!;
   return {
     // Un solo colore per team: strada chiara, muri stessa tinta più scura
     wall: `hsl(${h}, 18%, 26%)`,
