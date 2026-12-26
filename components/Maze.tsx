@@ -122,6 +122,22 @@ function teamName(): string {
   return `${TEAM_PREFIX[Math.floor(Math.random() * TEAM_PREFIX.length)]} ${TEAM_SUFFIX[Math.floor(Math.random() * TEAM_SUFFIX.length)]}`;
 }
 
+
+function playTone(freq: number, dur: number, type: OscillatorType = 'sine', gain = 0.15, when = 0) {
+  try {
+    const ctx = new (window.AudioContext || (window as any).webkitAudioContext)();
+    const o = ctx.createOscillator(); const g = ctx.createGain();
+    o.type = type; o.frequency.value = freq;
+    g.gain.setValueAtTime(gain, ctx.currentTime + when);
+    g.gain.exponentialRampToValueAtTime(0.001, ctx.currentTime + when + dur);
+    o.connect(g); g.connect(ctx.destination);
+    o.start(ctx.currentTime + when); o.stop(ctx.currentTime + when + dur);
+  } catch {}
+}
+function bellTolls() { for (let i = 0; i < 3; i++) playTone(220, 1.2, 'sine', 0.25, i * 0.9); }
+function siren() { for (let i = 0; i < 6; i++) playTone(i % 2 ? 660 : 880, 0.35, 'square', 0.12, i * 0.35); }
+function battleNoise() { for (let i = 0; i < 8; i++) playTone(120 + Math.random() * 300, 0.12, 'sawtooth', 0.06, i * 0.1); }
+
 export default function Maze({ onEvent, focusTeam, onExtinct, onReset }: { onEvent?: (msg: string, channel?: 'info' | 'event') => void; focusTeam?: { team: string; nonce: number } | null; onExtinct?: (list: { team: string; cause: string }[]) => void; onReset?: () => void }) {
   const [seed, setSeed] = useState(0);
   const [savedMaze, setSavedMaze] = useState<{ grid: boolean[][]; doors: string[] } | null>(null);
@@ -228,7 +244,7 @@ export default function Maze({ onEvent, focusTeam, onExtinct, onReset }: { onEve
   useEffect(() => { setPan({ x: 0, y: 0 }); }, [player]);
   useEffect(() => {
     if (!focusTeam) return;
-    highlightRef.current = { team: focusTeam.team, until: Date.now() + 30000 };
+    highlightRef.current = { team: focusTeam.team, until: Date.now() + 30000 }; battleNoise();
     if (focusTeam.team === PLAYER_TEAM) {
       const home = playerHomeRef.current ?? player;
       setZoom(0.7);
@@ -604,6 +620,7 @@ export default function Maze({ onEvent, focusTeam, onExtinct, onReset }: { onEve
   useEffect(() => { saveRef.current = { grid, doors, hp, level, xp, potions, playerKeys }; });
   const charLevelRef = useRef(charLevel); useEffect(() => { charLevelRef.current = charLevel; }, [charLevel]);
   useEffect(() => { playerRef.current = player; }, [player]);
+  useEffect(() => { if (hp <= 0) siren(); }, [hp]);
   const monstersRef = useRef<Monster[]>([]);
   const restoredRef = useRef(false);
   // Salvataggio automatico: su mobile Chrome la scheda può essere ricaricata
