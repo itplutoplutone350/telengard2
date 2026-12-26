@@ -936,13 +936,13 @@ export default function Maze({ onEvent, focusTeam, onExtinct, onReset }: { onEve
           // Nuovo capitolo solo se cambia il dominante o la dominanza sale di
           // fascia (18%, 27%, 36%...): prima, con la stessa dominanza, ne
           // nasceva uno ogni 30 secondi con numero = era+1 (salti e spam).
-          const band = Math.floor(share / 0.09);
-          if (share > 0.18 && (!lastDominantRef.current || lastDominantRef.current.team !== top.team || band > lastDominantRef.current.band)) {
+          const band = Math.floor(share / 0.05);
+          if (share > 0.08 && (!lastDominantRef.current || lastDominantRef.current.team !== top.team || band > lastDominantRef.current.band)) {
             chapterRef.current += 1;
             lastDominantRef.current = { team: top.team, band };
             const chapter = `Capitolo ${chapterRef.current} — ${top.icon} ${top.team} domina il dungeon con ${top.count} ${top.race} (${Math.round(share * 100)}% della forza totale, livello team ${teamLevel(top.team)}): le altre razze si ritirano nelle loro zone. La Corona sembra più lontana, ma ogni impero crea i suoi nemici.`;
             setStory(prev => [...prev.slice(-19), chapter]);
-          } else if (share <= 0.15) {
+          } else if (share <= 0.06) {
             lastDominantRef.current = null; // dominanza finita: se torna, sarà un nuovo capitolo
           }
           chronicleRef.current = new Map(standings.map(s => [s.team, s.power]));
