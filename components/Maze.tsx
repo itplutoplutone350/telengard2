@@ -343,7 +343,18 @@ export default function Maze({ onEvent, focusTeam, onExtinct, onReset }: { onEve
       ctx.restore();
       ctx.fillText(icon, px, py);
     };
-    for (const key of Array.from(doors)) { const [x, y] = key.split(',').map(Number); drawIcon(openedDoorsRef.current.has(key) ? '🔓' : '🚪', x, y); }
+    for (const key of Array.from(doors)) { const [x, y] = key.split(',').map(Number);
+      if (x < camX || x >= camX + VIEW_W || y < camY || y >= camY + VIEW_H) continue;
+      const px = (x - camX) * CELL, py = (y - camY) * CELL;
+      // Porta marroncina disegnata: battente con maniglia
+      ctx.fillStyle = openedDoorsRef.current.has(key) ? '#a16207' : '#92400e';
+      ctx.fillRect(px + 3, py + 1, CELL - 6, CELL - 2);
+      ctx.strokeStyle = '#451a03'; ctx.lineWidth = 1;
+      ctx.strokeRect(px + 3.5, py + 1.5, CELL - 7, CELL - 3);
+      ctx.beginPath(); ctx.moveTo(px + CELL / 2, py + 1); ctx.lineTo(px + CELL / 2, py + CELL - 1); ctx.stroke();
+      ctx.fillStyle = '#fbbf24';
+      ctx.beginPath(); ctx.arc(px + CELL - 6, py + CELL / 2, 1.6, 0, Math.PI * 2); ctx.fill();
+    }
     drawIcon('🏁', exit.x, exit.y);
     for (const o of objects) drawIcon(o.icon, o.pos.x, o.pos.y);
     // Chi sta combattendo lampeggia, con le STESSE regole del turno del
