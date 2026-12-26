@@ -614,7 +614,7 @@ export default function Maze({ onEvent, focusTeam, onExtinct, onReset }: { onEve
         const s = JSON.parse(raw);
         if (s.grid && s.doors) {
           setSavedMaze({ grid: s.grid, doors: s.doors });
-          if (s.player) setPlayer(s.player);
+          if (s.player) { setPlayer(s.player); playerHomeRef.current = s.playerHome ?? s.player; }
           if (s.companions) updateCompanions(s.companions);
           if (typeof s.hp === 'number') setHp(s.hp);
           if (typeof s.gold === 'number') { setGold(s.gold); goldRef.current = s.gold; }
@@ -642,7 +642,7 @@ export default function Maze({ onEvent, focusTeam, onExtinct, onReset }: { onEve
         const cur = saveRef.current;
         localStorage.setItem('telengard2-save', JSON.stringify({
           grid: cur.grid, doors: Array.from(cur.doors), player: playerRef.current,
-          companions: companionsRef.current, hp: cur.hp, gold: goldRef.current,
+          companions: companionsRef.current, playerHome: playerHomeRef.current, hp: cur.hp, gold: goldRef.current,
           level: cur.level, xp: cur.xp, charLevel: charLevelRef.current, potions: cur.potions, playerKeys: cur.playerKeys, monsters: monstersRef.current, objects: objectsRef.current,
           teamXp: Object.fromEntries(teamXpRef.current), extinctTeams: extinctRef.current,
           lastKiller: Object.fromEntries(lastKillerRef.current), story: storyValueRef.current,
