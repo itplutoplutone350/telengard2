@@ -185,7 +185,8 @@ export default function Maze({ onEvent, focusTeam, onExtinct, onReset }: { onEve
     'Capitolo I — Sei sceso nelle sale di mattoni rossi in cerca della Corona di Telengard. Le razze del dungeon si contendono le zone: sfrutta le loro guerre.',
   ]);
   useEffect(() => { storyValueRef.current = story; const el = storyRef.current; if (el) el.scrollTop = el.scrollHeight; }, [story]); // ricchezza conquistata per team
-  const playerHomeRef = useRef<Pos | null>(null); // bandiera fissa della Compagnia
+  const playerHomeRef = useRef<Pos | null>(null);
+  const highlightRef = useRef<{ team: string; until: number } | null>(null); // bandiera fissa della Compagnia
   const keysRef = useRef(new Map<string, number>()); // chiavi possedute per team: una si consuma a ogni porta aperta
   const openedDoorsRef = useRef(new Map<string, number>()); // porta -> turno di apertura: si richiude dopo 5 turni
   const [playerKeys, setPlayerKeys] = useState(0);
@@ -225,8 +226,11 @@ export default function Maze({ onEvent, focusTeam, onExtinct, onReset }: { onEve
   useEffect(() => { setPan({ x: 0, y: 0 }); }, [player]);
   useEffect(() => {
     if (!focusTeam) return;
+    highlightRef.current = { team: focusTeam.team, until: Date.now() + 30000 };
     if (focusTeam.team === PLAYER_TEAM) {
-      setPan({ x: 0, y: 0 });
+      const home = playerHomeRef.current ?? player;
+      setZoom(0.7);
+      setPan({ x: home.x - player.x, y: home.y - player.y });
       say(`🎯 Mappa focalizzata su 🧙 [[${PLAYER_TEAM}]]: siete ${companionsRef.current.length + 1} in tutto, tu compreso, intorno a (${player.x}, ${player.y}).`, 'info');
       return;
     }
@@ -381,12 +385,15 @@ export default function Maze({ onEvent, focusTeam, onExtinct, onReset }: { onEve
       companionsAt.has(`${p.x},${p.y}`) ||
       (monstersAt.get(`${p.x},${p.y}`) ?? []).some(o => o.group !== m.group));
     const companionFighting = (pos: Pos) => neighbours(pos).some(p => monstersAt.has(`${p.x},${p.y}`));
+    const hl = highlightRef.current && Date.now() < highlightRef.current.until ? highlightRef.current.team : null;
     for (const m of monsters) {
       if (monsterFighting(m) && !blink) continue;
+      if (hl === m.team && !blink) continue;
       drawIcon(m.icon, m.pos.x, m.pos.y);
     }
     for (const c of companions) {
       if (companionFighting(c.pos) && !blink) continue;
+      if (hl === PLAYER_TEAM && !blink) continue;
       drawIcon(c.icon, c.pos.x, c.pos.y);
     }
     if (blink) drawIcon('🧙', player.x, player.y);
