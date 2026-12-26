@@ -506,7 +506,10 @@ export default function Maze({ onEvent, focusTeam, onExtinct, onReset }: { onEve
   }, [isFloor, doors]);
 
   // Nuovo livello: oggetti sparsi, NESSUN mostro garantito.
+  const generatedSeedRef = useRef<number | null>(null);
   useEffect(() => {
+    if (generatedSeedRef.current === seed) return;
+    generatedSeedRef.current = seed;
     const taken: Pos[] = [{ x: 1, y: 1 }, exit];
     const os: { pos: Pos; icon: string; value?: number }[] = OBJECTS.map(icon => { const pos = randomFloor(taken); taken.push(pos); return { pos, icon }; });
     // Oro e tesori sparsi nel labirinto: mucchi d'oro e gemme da conquistare
