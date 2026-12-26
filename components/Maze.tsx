@@ -529,7 +529,7 @@ export default function Maze({ onEvent, focusTeam, onExtinct, onReset }: { onEve
         for (const q of quadrants) if (q[i]) reachable.push(q[i]);
         if (i > reachableAll.length) break;
       }
-      for (let i = 0; i < 120 && reachable.length; i++) {
+      for (let i = 0; i < 300 && reachable.length; i++) {
         const idx = Math.floor(Math.random() * reachable.length);
         const pos = reachable.splice(idx, 1)[0];
         taken.push(pos);
@@ -881,7 +881,7 @@ export default function Maze({ onEvent, focusTeam, onExtinct, onReset }: { onEve
           const keysInMap = objectsRef.current.filter(o => o.icon === '🗝️').length;
           const reachable = reachableWithoutDoors()
             .filter(pos => !objectsRef.current.some(o => o.pos.x === pos.x && o.pos.y === pos.y));
-          for (let i = 0; i < Math.min(1, Math.max(0, 120 - keysInMap)) && reachable.length; i++) {
+          for (let i = 0; i < Math.min(1, Math.max(0, 300 - keysInMap)) && reachable.length; i++) {
             const idx = Math.floor(Math.random() * reachable.length);
             objectsRef.current.push({ pos: reachable.splice(idx, 1)[0], icon: '🗝️' });
           }
