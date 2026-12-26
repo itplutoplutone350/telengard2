@@ -483,7 +483,7 @@ export default function Maze({ onEvent, focusTeam, onExtinct, onReset }: { onEve
         for (const q of quadrants) if (q[i]) reachable.push(q[i]);
         if (i > reachableAll.length) break;
       }
-      for (let i = 0; i < 80 && reachable.length; i++) {
+      for (let i = 0; i < 120 && reachable.length; i++) {
         const idx = Math.floor(Math.random() * reachable.length);
         const pos = reachable.splice(idx, 1)[0];
         taken.push(pos);
@@ -783,7 +783,7 @@ export default function Maze({ onEvent, focusTeam, onExtinct, onReset }: { onEve
           if (doors.has(`${pos.x},${pos.y}`) && !openedDoorsRef.current.has(`${pos.x},${pos.y}`)) {
             keysRef.current.set(m.team, Math.max(0, (keysRef.current.get(m.team) ?? 2) - 1));
             openedDoorsRef.current.set(`${pos.x},${pos.y}`, worldTurnRef.current);
-            events.push(`🚪 [[${m.team}]] apre una porta con una chiave, che si consuma (ne restano ${keysRef.current.get(m.team)}).`);
+            setMessage(`🚪 ${m.team} apre una porta con una chiave (ne restano ${keysRef.current.get(m.team)}).`);
             { const up = awardTeamXp(m.team, 5); if (up) events.push(up); }
           }
           m.pos = pos;
@@ -832,7 +832,7 @@ export default function Maze({ onEvent, focusTeam, onExtinct, onReset }: { onEve
           const keysInMap = objectsRef.current.filter(o => o.icon === '🗝️').length;
           const reachable = reachableWithoutDoors()
             .filter(pos => !objectsRef.current.some(o => o.pos.x === pos.x && o.pos.y === pos.y));
-          for (let i = 0; i < Math.min(1, Math.max(0, 80 - keysInMap)) && reachable.length; i++) {
+          for (let i = 0; i < Math.min(1, Math.max(0, 120 - keysInMap)) && reachable.length; i++) {
             const idx = Math.floor(Math.random() * reachable.length);
             objectsRef.current.push({ pos: reachable.splice(idx, 1)[0], icon: '🗝️' });
           }
@@ -1036,7 +1036,7 @@ export default function Maze({ onEvent, focusTeam, onExtinct, onReset }: { onEve
                 keysRef.current.set(PLAYER_TEAM, Math.max(0, (keysRef.current.get(PLAYER_TEAM) ?? 2) - 1));
                 setPlayerKeys(keysRef.current.get(PLAYER_TEAM) ?? 2);
                 openedDoorsRef.current.set(`${c.pos.x},${c.pos.y}`, worldTurnRef.current);
-                say(`🚪 Un compagno apre una porta con una chiave, che si consuma (ne restano ${keysRef.current.get(PLAYER_TEAM)}).`, 'info', true);
+                setMessage(`🚪 Un compagno apre una porta con una chiave (ne restano ${keysRef.current.get(PLAYER_TEAM)}).`);
               }
               const key = objectsRef.current.find(o => o.icon === '🗝️' && o.pos.x === c.pos.x && o.pos.y === c.pos.y);
               if (key) {
@@ -1116,13 +1116,13 @@ export default function Maze({ onEvent, focusTeam, onExtinct, onReset }: { onEve
     if (!isFloor(next.x, next.y)) { say('🧱 Un muro blocca il passaggio.'); return; }
     if (doors.has(`${next.x},${next.y}`) && !openedDoorsRef.current.has(`${next.x},${next.y}`)) {
       if ((keysRef.current.get(PLAYER_TEAM) ?? 2) <= 0) {
-        say('🚪 Porta chiusa! Serve una chiave 🗝️: se un individuo della Compagnia la prende, chiunque potrà aprire una porta.', 'info');
+        setMessage('🚪 Porta chiusa! Serve una chiave 🗝️.');
         return;
       }
       keysRef.current.set(PLAYER_TEAM, (keysRef.current.get(PLAYER_TEAM) ?? 2) - 1);
       setPlayerKeys(keysRef.current.get(PLAYER_TEAM) ?? 2);
       openedDoorsRef.current.set(`${next.x},${next.y}`, worldTurnRef.current);
-      say(`🗝️ Apri la porta: la chiave si consuma (ne restano ${keysRef.current.get(PLAYER_TEAM)}).`, 'info');
+      setMessage(`🗝️ Apri la porta: la chiave si consuma (ne restano ${keysRef.current.get(PLAYER_TEAM)}).`);
       { const up = awardTeamXp(PLAYER_TEAM, 5); if (up) say(up, 'info'); }
     }
 
