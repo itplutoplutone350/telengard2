@@ -565,7 +565,7 @@ export default function Maze({ onEvent, focusTeam, onExtinct, onReset }: { onEve
     // I compagni superstiti scendono con te: ripartono dalla tua casella,
     // non restano nelle coordinate del labirinto precedente (magari in un muro).
     trailRef.current = [];
-  }, [seed, exit, randomFloor, level]);
+  }, [seed, exit, randomFloor]); // niente level: il cambio livello dungeon non deve rigenerare il mondo
 
   // Sopra la mappa va solo la prima riga: un elenco team intero lì
   // schiaccerebbe la pagina; il testo completo va nella sua finestra.
