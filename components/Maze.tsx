@@ -415,13 +415,21 @@ export default function Maze({ onEvent, focusTeam, onExtinct, onReset }: { onEve
     const hl = highlightRef.current && Date.now() < highlightRef.current.until ? highlightRef.current.team : null;
     for (const m of monsters) {
       if (monsterFighting(m) && !blink) continue;
-      if (hl === m.team && !blink) continue;
       drawIcon(m.icon, m.pos.x, m.pos.y);
+      if (hl === m.team && blink) {
+        const px = (m.pos.x - camX) * CELL + CELL / 2, py = (m.pos.y - camY) * CELL + CELL / 2;
+        ctx.strokeStyle = '#ffffff'; ctx.lineWidth = 2;
+        ctx.beginPath(); ctx.arc(px, py, CELL / 2 - 1, 0, Math.PI * 2); ctx.stroke();
+      }
     }
     for (const c of companions) {
       if (companionFighting(c.pos) && !blink) continue;
-      if (hl === PLAYER_TEAM && !blink) continue;
       drawIcon(c.icon, c.pos.x, c.pos.y);
+      if (hl === PLAYER_TEAM && blink) {
+        const px = (c.pos.x - camX) * CELL + CELL / 2, py = (c.pos.y - camY) * CELL + CELL / 2;
+        ctx.strokeStyle = '#ffffff'; ctx.lineWidth = 2;
+        ctx.beginPath(); ctx.arc(px, py, CELL / 2 - 1, 0, Math.PI * 2); ctx.stroke();
+      }
     }
     if (blink) drawIcon('🧙', player.x, player.y);
     { const px = (player.x - camX) * CELL + CELL / 2, py = (player.y - camY) * CELL + CELL / 2;
