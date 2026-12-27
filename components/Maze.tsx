@@ -146,7 +146,7 @@ function bellTolls() { for (let i = 0; i < 3; i++) playTone(220, 1.2, 'sine', 0.
 function siren() { for (let i = 0; i < 6; i++) playTone(i % 2 ? 660 : 880, 0.35, 'square', 0.12, i * 0.35); }
 function battleNoise() { for (let i = 0; i < 8; i++) playTone(120 + Math.random() * 300, 0.12, 'sawtooth', 0.06, i * 0.1); }
 
-export default function Maze({ onEvent, focusTeam, onExtinct, onReset }: { onEvent?: (msg: string, channel?: 'info' | 'event') => void; focusTeam?: { team: string; nonce: number } | null; onExtinct?: (list: { team: string; cause: string }[]) => void; onReset?: () => void }) {
+export default function Maze({ onEvent, focusTeam, onExtinct, onReset, onTeamClick }: { onEvent?: (msg: string, channel?: 'info' | 'event') => void; focusTeam?: { team: string; nonce: number } | null; onExtinct?: (list: { team: string; cause: string }[]) => void; onReset?: () => void; onTeamClick?: (team: string) => void }) {
   const [seed, setSeed] = useState(0);
   const [savedMaze, setSavedMaze] = useState<{ grid: boolean[][]; doors: string[] } | null>(null);
   const generated = useMemo(() => generateMaze(), [seed]);
@@ -1009,7 +1009,7 @@ export default function Maze({ onEvent, focusTeam, onExtinct, onReset }: { onEve
           if (share > 0.08 && (!lastDominantRef.current || lastDominantRef.current.team !== top.team || band > lastDominantRef.current.band)) {
             chapterRef.current += 1;
             lastDominantRef.current = { team: top.team, band };
-            const chapter = `Capitolo ${chapterRef.current} — ${top.icon} ${top.team} domina il dungeon con ${top.count} ${top.race} (${Math.round(share * 100)}% della forza totale, livello team ${teamLevel(top.team)}): le altre razze si ritirano nelle loro zone. La Corona sembra più lontana, ma ogni impero crea i suoi nemici.`;
+            const chapter = `Capitolo ${chapterRef.current} — ${top.icon} [[${top.team}]] domina il dungeon con ${top.count} ${top.race} (${Math.round(share * 100)}% della forza totale, livello team ${teamLevel(top.team)}): le altre razze si ritirano nelle loro zone. La Corona sembra più lontana, ma ogni impero crea i suoi nemici.`;
             setStory(prev => [...prev.slice(-19), chapter]);
           } else if (share <= 0.06) {
             lastDominantRef.current = null; // dominanza finita: se torna, sarà un nuovo capitolo
@@ -1354,7 +1354,7 @@ export default function Maze({ onEvent, focusTeam, onExtinct, onReset }: { onEve
       </div>
 
       {(() => {
-        return (<div ref={storyRef} style={{ background: '#1c1917', border: '1px solid #7f1d1d', borderRadius: 6, padding: '8px 10px', marginBottom: 8, fontSize: 13, color: '#fde68a', minHeight: 72, maxHeight: 140, overflowY: 'auto', lineHeight: '18px' }}>{story.map((s, idx) => <div key={idx}>📜 {s}</div>)}</div>);
+        return (<div ref={storyRef} style={{ background: '#1c1917', border: '1px solid #7f1d1d', borderRadius: 6, padding: '8px 10px', marginBottom: 8, fontSize: 13, color: '#fde68a', minHeight: 72, maxHeight: 140, overflowY: 'auto', lineHeight: '18px' }}>{story.map((s, idx) => <div key={idx}>📜 {s.split(/\[\[(.+?)\]\]/g).map((part, j) => j % 2 === 1 ? <button key={j} onClick={() => onTeamClick?.(part)} title="Focalizza la mappa su questo team" style={{ background: 'none', border: 'none', color: '#93c5fd', cursor: 'pointer', padding: 0, font: 'inherit', textDecoration: 'underline' }}>{part}</button> : part)}</div>)}</div>);
       })()}
       <div style={{ textAlign: 'center', marginBottom: 4 }}>
         <span style={{ display: 'inline-block', background: '#1c1917', border: '1px solid #7f1d1d', borderRadius: 6, padding: '2px 12px', fontSize: 15, color: '#fde68a', fontWeight: 'bold' }}>⏳ Era {era}</span>
