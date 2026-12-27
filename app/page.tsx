@@ -19,6 +19,31 @@ export default function Page() {
           <Console title="ℹ️ Informazioni richieste" background="#450a0a" log={infoLog} showInput={false} rows={10} onTeamClick={(team) => setFocusTeam({ team, nonce: Date.now() })} />
           <Console title="⚔️ Eventi di gioco" log={log} showInput={false} rows={10} onTeamClick={(team) => setFocusTeam({ team, nonce: Date.now() })} />
         </div>
+        <div style={{ background: '#111827', border: '1px solid #374151', borderRadius: 6, padding: '8px 10px', marginTop: 12 }}>
+          <strong>📊 Team: vivi (blu) e morti (rosso)</strong>
+          <div style={{ display: 'flex', alignItems: 'flex-end', gap: 4, height: 160, overflowX: 'auto', marginTop: 8 }}>
+            {[...teamStats].sort((a, b) => (b.alive + b.dead) - (a.alive + a.dead)).map(t => (
+              <button key={t.team} title={`${t.team}: ${t.alive} vivi, ${t.dead} morti`} onClick={() => setFocusTeam({ team: t.team, nonce: Date.now() })}
+                style={{ background: 'none', border: 'none', cursor: 'pointer', display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'flex-end', height: '100%', padding: 0, minWidth: 18 }}>
+                <span style={{ fontSize: 10, color: '#f87171' }}>{t.dead || ''}</span>
+                <span style={{ display: 'block', width: 14, height: Math.max(0, t.dead * 6), background: '#dc2626' }} />
+                <span style={{ display: 'block', width: 14, height: Math.max(2, t.alive * 6), background: '#2563eb' }} />
+                <span style={{ fontSize: 10, color: '#93c5fd' }}>{t.alive}</span>
+              </button>
+            ))}
+          </div>
+        </div>
+        <div style={{ background: '#111827', border: '1px solid #374151', borderRadius: 6, padding: '8px 10px', marginTop: 12, fontSize: 13, height: 300, overflowY: 'auto', lineHeight: '20px' }}>
+          <strong>🪦 Elenco team deceduti</strong>
+          {extinctTeams.length === 0
+            ? <div style={{ color: '#9ca3af' }}>Non ci sono team estinti.</div>
+            : extinctTeams.map(e => {
+              const match = e.cause.match(/\[\[(.+?)\]\]/);
+              return <div key={e.team}>🪦 {e.team} — causa: {match
+                ? <>sterminato da <button onClick={() => setFocusTeam({ team: match[1], nonce: Date.now() })} style={{ background: 'none', border: 'none', color: '#facc15', textDecoration: 'underline', cursor: 'pointer', fontSize: 13, padding: 0 }}>{match[1]}</button></>
+                : e.cause}</div>;
+            })}
+        </div>
       </div>
     </div>
   );
