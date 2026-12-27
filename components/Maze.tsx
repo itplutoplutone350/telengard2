@@ -170,7 +170,7 @@ export default function Maze({ onEvent, focusTeam, onExtinct, onReset }: { onEve
   const [hp, setHp] = useState(20);
   const [gold, setGold] = useState(0);
   const [level, setLevel] = useState(1);
-  const [potions, setPotions] = useState(1);
+  const [potions, setPotions] = useState(3);
   const [defending, setDefending] = useState(false);
   const [birthsDeaths, setBirthsDeathsState] = useState({ births: 0, deaths: 0 });
   const birthsDeathsRef = useRef({ births: 0, deaths: 0 });
@@ -1265,7 +1265,7 @@ export default function Maze({ onEvent, focusTeam, onExtinct, onReset }: { onEve
     } else if (doors.has(`${next.x},${next.y}`)) {
       say('🚪 Apri una porta ed entri…');
     } else {
-      say('Ti muovi nel labirinto…');
+      setMessage('Ti muovi nel labirinto…');
     }
     followPlayer(next);
     monsterTurn(next, monsters);
