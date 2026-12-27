@@ -1342,7 +1342,7 @@ export default function Maze({ onEvent, focusTeam, onExtinct, onReset }: { onEve
       <div style={{ fontSize: 13, marginBottom: 8 }}>👥 Compagnia {companions.length + 1} (🐣{birthsDeaths.births}/💀{Math.max(birthsDeaths.deaths, 4 + birthsDeaths.births - companions.length)}) · 🏆 Liv. team {teamLevel(PLAYER_TEAM)} ({teamXpRef.current.get(PLAYER_TEAM) ?? 0} XP) · ❤️ HP {hp} · ⭐ Liv. {charLevel} ({xp} XP) · 💰 Oro {gold} · 🧪 {potions}{playerKeys > 0 ? ` · 🗝️×${playerKeys}` : ''}{defending ? ' · 🛡️' : ''}</div>
 
       {(() => {
-        return (<div ref={storyRef} style={{ background: '#1c1917', border: '1px solid #7f1d1d', borderRadius: 6, padding: '8px 10px', marginBottom: 8, fontSize: 13, color: '#fde68a', height: 72, overflowY: 'auto', lineHeight: '18px' }}>{story.map((s, idx) => <div key={idx}>📜 {s}</div>)}</div>);
+        return (<div ref={storyRef} style={{ background: '#1c1917', border: '1px solid #7f1d1d', borderRadius: 6, padding: '8px 10px', marginBottom: 8, fontSize: 13, color: '#fde68a', minHeight: 72, maxHeight: 140, overflowY: 'auto', lineHeight: '18px' }}>{story.map((s, idx) => <div key={idx}>📜 {s}</div>)}</div>);
       })()}
       <div style={{ textAlign: 'center', marginBottom: 4 }}>
         <span style={{ display: 'inline-block', background: '#1c1917', border: '1px solid #7f1d1d', borderRadius: 6, padding: '2px 12px', fontSize: 15, color: '#fde68a', fontWeight: 'bold' }}>⏳ Era {era}</span>
