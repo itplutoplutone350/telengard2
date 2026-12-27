@@ -939,7 +939,7 @@ export default function Maze({ onEvent, focusTeam, onExtinct, onReset }: { onEve
         setMonsters([...ms]); // nuova copia: statistiche sempre aggiornate
         if (false && births.length) events.push(`🐣 Riproduzione: ${births.length} team generano nuovi membri (${births.slice(0, 4).join('; ')}${births.length > 4 ? '; …' : ''}).`);
         for (const e of events.slice(0, 5)) say(e);
-        if (events.length > 5) say(`…e altri ${events.length - 5} eventi nel labirinto.`);
+        if (events.length > 6) say(`…e altri ${events.length - 5} eventi nel labirinto.`);
 
         // 📜 Cronaca storica: ogni 6 turni (30 secondi) il racconto del mondo
         if (turn % 6 === 0 && ms.length) {
@@ -1283,7 +1283,7 @@ export default function Maze({ onEvent, focusTeam, onExtinct, onReset }: { onEve
     // Un unico blocco: l'elenco arriva intero nella finestra informazioni,
     // senza 30+ messaggi separati che fanno saltare lo scroll riga per riga.
     say([
-      `📋 Team nel labirinto (${rows.length + 1} team, ${monsters.length} mostri + la tua Compagnia):`,
+      `📋 Team nel labirinto (${rows.length + 1} team, ${monsters.length} mostri + la tua Compagnia) — aggiornato ora, premi di nuovo Elenco per rinfrescare:`,
       `🧙 [[${PLAYER_TEAM}]] — razza Umani, ${companions.length + 1} individui (tu sei il capo) · livello team ${teamLevel(PLAYER_TEAM)} (${teamXpRef.current.get(PLAYER_TEAM) ?? 0} XP)`,
       ...rows.map(r => `${r.icon} [[${r.team}]] — razza ${r.race}, ${r.count} individui · livello team ${teamLevel(r.team)} (${teamXpRef.current.get(r.team) ?? 0} XP)`),
     ].join('\n'), 'info');
