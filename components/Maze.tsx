@@ -228,6 +228,7 @@ export default function Maze({ onEvent, focusTeam, onExtinct, onReset, onTeamCli
   // e se l'ultimo colpo era del capo in persona il responsabile restava
   // quello di un'uccisione precedente (o la frase generica).
   const recordKill = (victimTeam: string, killerTeam: string, survivors: boolean) => {
+    teamDeathsRef.current.set(victimTeam, (teamDeathsRef.current.get(victimTeam) ?? 0) + 1);
     lastKillerRef.current.set(victimTeam, killerTeam);
     if (survivors || extinctRef.current.some(e => e.team === victimTeam)) return;
     const next = [...extinctRef.current, { team: victimTeam, cause: `sterminato da [[${killerTeam}]]` }];
