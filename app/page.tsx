@@ -54,7 +54,7 @@ export default function Page() {
   };
 
   return (
-    <div style={{ padding: 12, maxWidth: 900, margin: '0 auto' }}>
+    <div style={{ padding: 12, maxWidth: 1200, margin: '0 auto' }}>
       <div>
         <h1 style={{ fontSize: 22, margin: '4px 0 12px' }}>🏰 Telengard</h1>
         <Maze focusTeam={focusTeam} onExtinct={setExtinctTeams} onReset={() => { setInfoLog([]); setLog([]); setExtinctTeams([]); }} onEvent={(msg, channel) => channel === 'info' ? setInfoLog(l => [...l.slice(-199), msg]) : setLog(l => [...l.slice(-199), msg])} />
