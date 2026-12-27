@@ -1151,17 +1151,14 @@ export default function Maze({ onEvent, focusTeam, onExtinct, onReset, onTeamCli
                   return passableFor(PLAYER_TEAM, nx, ny)
                     && (follower
                       ? Math.abs(nx - playerRef.current.x) + Math.abs(ny - playerRef.current.y) <= 5
-                      // Presidio entro 14 dal capo; se è rimasto più lontano
-                      // (es. sei sceso in fretta), può almeno avvicinarsi.
-                      : Math.abs(nx - playerRef.current.x) + Math.abs(ny - playerRef.current.y) <= 14
-                        || Math.abs(nx - playerRef.current.x) + Math.abs(ny - playerRef.current.y) < distHome)
+                      : true)
                     && !(nx === playerRef.current.x && ny === playerRef.current.y)
                     && !ms.some(m => m.hp > 0 && m.pos.x === nx && m.pos.y === ny)
                     && !next.some(o => o !== c && o.hp > 0 && o.pos.x === nx && o.pos.y === ny);
                 })
                 .map(d => {
                   const nx = c.pos.x + d.dx, ny = c.pos.y + d.dy;
-                  const score = Math.abs(nx - home.x) + Math.abs(ny - home.y)
+                  const score = (follower ? Math.abs(nx - home.x) + Math.abs(ny - home.y) : 0)
                     + attractionScore(fields, nx, ny, myStrength >= rivalStrength, false);
                   return { ...d, score };
                 });
