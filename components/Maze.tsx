@@ -1417,7 +1417,7 @@ export default function Maze({ onEvent, focusTeam, onExtinct, onReset }: { onEve
           say('Nuovo labirinto generato: tutto riparte da zero.'); }} style={{ ...btn, fontSize: 13, padding: '6px 10px' }}>🎲 Nuovo labirinto</button>
       </div>
       <div style={{ textAlign: 'center', fontSize: 12, color: '#9ca3af', marginTop: 6 }}>
-        STR {stats.str} INT {stats.int} WIS {stats.wis} CON {stats.con} DEX {stats.dex} CHA {stats.cha} · Movimento frecce/WASD · ⚔️ F · 🛡️ Q · 🧪 E · 🏃 R
+        STR {stats.str} · INT {stats.int} · WIS {stats.wis} · CON {stats.con} · DEX {stats.dex} · CHA {stats.cha} · Movimento frecce/WASD · ⚔️ F · 🛡️ Q · 🧪 E · 🏃 R
       </div>
     </div>
   );
