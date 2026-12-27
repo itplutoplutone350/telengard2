@@ -216,7 +216,7 @@ export default function Maze({ onEvent, focusTeam, onExtinct, onReset }: { onEve
   const highlightRef = useRef<{ team: string; until: number } | null>(null); // bandiera fissa della Compagnia
   const keysRef = useRef(new Map<string, number>()); // chiavi possedute per team: una si consuma a ogni porta aperta
   const openedDoorsRef = useRef(new Map<string, number>()); // porta -> turno di apertura: si richiude dopo 5 turni
-  const [playerKeys, setPlayerKeys] = useState(0);
+  const [playerKeys, setPlayerKeys] = useState(2);
   const [extinctTeams, setExtinctTeams] = useState<{ team: string; cause: string }[]>([]);
   const extinctRef = useRef<{ team: string; cause: string }[]>([]);
   const lastKillerRef = useRef(new Map<string, string>());
