@@ -146,7 +146,7 @@ function bellTolls() { for (let i = 0; i < 3; i++) playTone(220, 1.2, 'sine', 0.
 function siren() { for (let i = 0; i < 6; i++) playTone(i % 2 ? 660 : 880, 0.35, 'square', 0.12, i * 0.35); }
 function battleNoise() { for (let i = 0; i < 8; i++) playTone(120 + Math.random() * 300, 0.12, 'sawtooth', 0.06, i * 0.1); }
 
-export default function Maze({ onEvent, focusTeam, onExtinct, onReset, onTeamClick }: { onEvent?: (msg: string, channel?: 'info' | 'event') => void; focusTeam?: { team: string; nonce: number } | null; onExtinct?: (list: { team: string; cause: string }[]) => void; onReset?: () => void; onTeamClick?: (team: string) => void }) {
+export default function Maze({ onEvent, focusTeam, onExtinct, onReset, onTeamClick, onTeamStats }: { onEvent?: (msg: string, channel?: 'info' | 'event') => void; focusTeam?: { team: string; nonce: number } | null; onExtinct?: (list: { team: string; cause: string }[]) => void; onReset?: () => void; onTeamClick?: (team: string) => void; onTeamStats?: (stats: { team: string; alive: number; dead: number }[]) => void }) {
   const [seed, setSeed] = useState(0);
   const [savedMaze, setSavedMaze] = useState<{ grid: boolean[][]; doors: string[] } | null>(null);
   const generated = useMemo(() => generateMaze(), [seed]);
@@ -219,6 +219,7 @@ export default function Maze({ onEvent, focusTeam, onExtinct, onReset, onTeamCli
   const [playerKeys, setPlayerKeys] = useState(5);
   const [extinctTeams, setExtinctTeams] = useState<{ team: string; cause: string }[]>([]);
   const extinctRef = useRef<{ team: string; cause: string }[]>([]);
+  const teamDeathsRef = useRef(new Map<string, number>());
   const lastKillerRef = useRef(new Map<string, string>());
   // Registra subito l'estinzione quando muore l'ultimo membro, con il team
   // responsabile come link [[...]]: prima si scopriva solo alla Cronaca
@@ -644,6 +645,13 @@ export default function Maze({ onEvent, focusTeam, onExtinct, onReset, onTeamCli
   useEffect(() => { saveRef.current = { grid, doors, hp, level, xp, potions, playerKeys }; });
   const charLevelRef = useRef(charLevel); useEffect(() => { charLevelRef.current = charLevel; }, [charLevel]);
   useEffect(() => { playerRef.current = player; }, [player]);
+  useEffect(() => {
+    const alive = new Map<string, number>();
+    for (const m of monsters) alive.set(m.team, (alive.get(m.team) ?? 0) + 1);
+    alive.set(PLAYER_TEAM, companions.length + 1);
+    const stats = Array.from(alive.entries()).map(([team, a]) => ({ team, alive: a, dead: team === PLAYER_TEAM ? Math.max(birthsDeaths.deaths, 4 + birthsDeaths.births - companions.length) : (teamDeathsRef.current.get(team) ?? 0) }));
+    onTeamStats?.(stats);
+  }, [monsters, companions, birthsDeaths]);
   useEffect(() => { statsRef.current = stats; }, [stats]);
   useEffect(() => { if (hp <= 0) siren(); }, [hp]);
   useEffect(() => { const unlock = () => audioCtx(); window.addEventListener('pointerdown', unlock); window.addEventListener('keydown', unlock); return () => { window.removeEventListener('pointerdown', unlock); window.removeEventListener('keydown', unlock); }; }, []);
