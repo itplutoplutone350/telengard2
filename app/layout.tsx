@@ -1,6 +1,6 @@
 import './globals.css';
 export const metadata = {
-  title: 'Telengard - BASIC Interpreter',
+  title: 'Telengard',
   description: 'Run the Telengard BASIC listing in the browser',
 };
 export default function RootLayout({ children }: { children: React.ReactNode }) {
