@@ -1292,7 +1292,8 @@ export default function Maze({ onEvent, focusTeam, onExtinct, onReset }: { onEve
   const defend = () => { setDefending(true); say('🛡️ In difesa: il prossimo contrattacco farà meno danni.'); monsterTurn(player, monsters); };
   const drinkPotion = () => {
     if (potions <= 0) { say('🧪 Nessuna pozione rimasta.'); return; }
-    setPotions(p => p - 1); setHp(h => h + 10); say('🧪 Pozione bevuta: +10 HP.');
+    if (hp >= 20) { say('🧪 HP già al massimo: pozione non consumata.'); return; }
+    setPotions(p => p - 1); setHp(h => Math.min(20, h + 10)); say('🧪 Pozione bevuta: +10 HP.');
   };
   const flee = () => {
     const dirs = [{ dx: 0, dy: -1 }, { dx: 1, dy: 0 }, { dx: 0, dy: 1 }, { dx: -1, dy: 0 }]
@@ -1376,11 +1377,11 @@ export default function Maze({ onEvent, focusTeam, onExtinct, onReset }: { onEve
       </div>
       <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 56px)', gap: 6, justifyContent: 'center', marginTop: 8 }}>
         <span />
-        <button style={btn} onClick={() => move(0, -1)} aria-label="Nord">⬆️</button>
+        <button style={{ ...btn, opacity: isFloor(player.x + (0), player.y + (-1)) ? 1 : 0.35 }} onClick={() => move(0, -1)} aria-label="Nord">⬆️</button>
         <span />
-        <button style={btn} onClick={() => move(-1, 0)} aria-label="Ovest">⬅️</button>
-        <button style={btn} onClick={() => move(0, 1)} aria-label="Sud">⬇️</button>
-        <button style={btn} onClick={() => move(1, 0)} aria-label="Est">➡️</button>
+        <button style={{ ...btn, opacity: isFloor(player.x + (-1), player.y + (0)) ? 1 : 0.35 }} onClick={() => move(-1, 0)} aria-label="Ovest">⬅️</button>
+        <button style={{ ...btn, opacity: isFloor(player.x + (0), player.y + (1)) ? 1 : 0.35 }} onClick={() => move(0, 1)} aria-label="Sud">⬇️</button>
+        <button style={{ ...btn, opacity: isFloor(player.x + (1), player.y + (0)) ? 1 : 0.35 }} onClick={() => move(1, 0)} aria-label="Est">➡️</button>
       </div>
 
       <div style={{ marginTop: 10, minHeight: 22, color: hp <= 0 ? '#fff' : '#fde68a', background: hp <= 0 ? '#b91c1c' : 'transparent', fontWeight: hp <= 0 ? 'bold' : 'normal', fontSize: hp <= 0 ? 18 : 14, padding: hp <= 0 ? '10px' : 0, borderRadius: 6, textAlign: hp <= 0 ? 'center' : 'left' }}>{hp <= 0 ? '💀 SEI MORTO! IL GIOCO È FINITO. Premi 🎲 Nuovo labirinto per ricominciare.' : message}</div>
