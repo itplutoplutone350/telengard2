@@ -60,14 +60,15 @@ export default function Console({ log, interpreterRef, title, showInput = true, 
 
   return (
     <div style={{ background, padding: 12, borderRadius: 6, display: 'flex', flexDirection: 'column', flex: 1, minWidth: 260 }}>
-      {title && <div style={{ fontSize: 13, fontWeight: 700, color: '#fde68a', marginBottom: 6 }}>{title}</div>}
+      <style>{'@keyframes crownBlink { 50% { opacity: 0.25; } }'}</style>{title && <div style={{ fontSize: 13, fontWeight: 700, color: '#fde68a', marginBottom: 6 }}>{title}</div>}
       {/* Finestra a righe fisse: 12 righe visibili, oltre appare la barra di scroll */}
       <div ref={logRef} onScroll={onScroll} style={{ height: `calc(${rows} * 1.45em)`, overflowY: 'auto', overflowX: 'hidden', whiteSpace: 'pre-wrap', fontSize: 13, lineHeight: 1.45, paddingRight: 6 }}>
         {log.map((l, i) => {
           const isMonsterAction = /\bAPPEARS!|\bHITS YOU FOR\b|\bIS SLAIN!/.test(l);
+          const isCrown = l.includes('👑');
           const parts = l.split(/\[\[([^\]]+)\]\]/g);
           return (
-            <div key={i} style={{ marginBottom: 2, color: isMonsterAction ? '#ffffff' : undefined, fontWeight: isMonsterAction ? 700 : undefined }}>
+            <div key={i} style={{ marginBottom: 2, color: isCrown ? '#4ade80' : isMonsterAction ? '#ffffff' : undefined, fontWeight: isCrown || isMonsterAction ? 700 : undefined, animation: isCrown ? 'crownBlink 1s step-start infinite' : undefined }}>
               {parts.map((part, j) => j % 2 === 1
                 ? <button key={j} onClick={() => onTeamClick?.(part)} title="Focalizza la mappa su questo team"
                     style={{ background: 'none', border: 'none', padding: 0, color: '#fde68a', textDecoration: 'underline', cursor: 'pointer', font: 'inherit', fontWeight: 700 }}>{part}</button>
