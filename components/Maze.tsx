@@ -548,7 +548,7 @@ export default function Maze({ onEvent, focusTeam, onExtinct, onReset }: { onEve
     wealthRef.current = new Map();
     keysRef.current = new Map();
     openedDoorsRef.current = new Map();
-    setPlayerKeys(0);
+    setPlayerKeys(2); keysRef.current.set(PLAYER_TEAM, 2);
     // Gruppi di mostri per tipo, ognuno con la sua zona da presidiare
     const groups: Monster[] = [];
     // Un gruppo per ogni razza Telengard + gruppi extra (anche stessa razza) finché c'è spazio
