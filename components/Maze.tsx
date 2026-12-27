@@ -483,6 +483,13 @@ export default function Maze({ onEvent, focusTeam, onExtinct, onReset, onTeamCli
       drawFlag(playerHomeRef.current?.x ?? player.x, playerHomeRef.current?.y ?? player.y);
       ctx.font = '14px serif';
     }
+    for (const c of crowns.filter(c => c.owner)) {
+      if (c.pos.x < camX || c.pos.x >= camX + VIEW_W || c.pos.y < camY || c.pos.y >= camY + VIEW_H) continue;
+      const px = (c.pos.x - camX) * CELL + CELL / 2, py = (c.pos.y - camY) * CELL + CELL / 2;
+      ctx.strokeStyle = c.color; ctx.lineWidth = 3;
+      ctx.beginPath(); ctx.arc(px, py, CELL / 2 - 1, 0, Math.PI * 2); ctx.stroke();
+      drawIcon('👑', c.pos.x, c.pos.y);
+    }
   }, [grid, doors, monsters, player, objects, crowns, exit, camX, camY, blink, VIEW_W, VIEW_H, companions]);
 
   const onCanvasClick = (e: React.MouseEvent<HTMLCanvasElement>) => {
@@ -910,6 +917,8 @@ export default function Maze({ onEvent, focusTeam, onExtinct, onReset, onTeamCli
           m.pos = pos;
         }
         for (const m of ms) if (m.hp > 0) captureCrowns(m.team, m.pos, m.home);
+        captureCrowns(PLAYER_TEAM, playerRef.current, playerHomeRef.current ?? playerRef.current);
+        for (const c of companionsRef.current) captureCrowns(PLAYER_TEAM, c.pos, playerHomeRef.current ?? playerRef.current);
         // Conquista di ricchezza: chi passa su oro/gemme lo porta al suo team
         {
           const remaining: typeof objectsRef.current = [];
