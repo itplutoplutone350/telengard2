@@ -1339,6 +1339,9 @@ export default function Maze({ onEvent, focusTeam, onExtinct, onReset }: { onEve
       {/* Statistiche del mondo SOPRA quelle del tuo team, su righe separate:
           nella stessa riga flex si mescolavano e su schermo stretto l'ordine cambiava. */}
       <div style={{ fontSize: 13, color: '#93c5fd', marginBottom: 14 }}>🌍 Mondo · Popolazione {monsters.length + companions.length + 1} · Team {new Set(monsters.map(m => m.team)).size + 1} · Mostri {monsters.length}</div>
+      <div style={{ textAlign: 'center', fontSize: 12, color: '#9ca3af', marginBottom: 8 }}>
+        ❤️ HP {hp} · STR {stats.str} · INT {stats.int} · WIS {stats.wis} · CON {stats.con} · DEX {stats.dex} · CHA {stats.cha} · Movimento frecce/WASD · ⚔️ F · 🛡️ Q · 🧪 E · 🏃 R
+      </div>
       <div style={{ fontSize: 13, marginBottom: 8 }}>👥 Compagnia {companions.length + 1} (🐣{birthsDeaths.births}/💀{Math.max(birthsDeaths.deaths, 4 + birthsDeaths.births - companions.length)}) · 🏆 Liv. team {teamLevel(PLAYER_TEAM)} ({teamXpRef.current.get(PLAYER_TEAM) ?? 0} XP) · ⭐ Liv. {charLevel} ({xp} XP) · 💰 Oro {gold} · 🧪 {potions}{` · 🔑 ${playerKeys}`}{defending ? ' · 🛡️' : ''}</div>
 
       {(() => {
@@ -1415,9 +1418,6 @@ export default function Maze({ onEvent, focusTeam, onExtinct, onReset }: { onEve
           storyValueRef.current = chapterOne; setStory(chapterOne);
           onReset?.();
           say('Nuovo labirinto generato: tutto riparte da zero.'); }} style={{ ...btn, fontSize: 13, padding: '6px 10px' }}>🎲 Nuovo labirinto</button>
-      </div>
-      <div style={{ textAlign: 'center', fontSize: 12, color: '#9ca3af', marginTop: 6 }}>
-        ❤️ HP {hp} · STR {stats.str} · INT {stats.int} · WIS {stats.wis} · CON {stats.con} · DEX {stats.dex} · CHA {stats.cha} · Movimento frecce/WASD · ⚔️ F · 🛡️ Q · 🧪 E · 🏃 R
       </div>
     </div>
   );
