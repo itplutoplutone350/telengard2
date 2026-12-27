@@ -180,6 +180,7 @@ export default function Maze({ onEvent, focusTeam, onExtinct, onReset }: { onEve
   const [monsters, setMonsters] = useState<Monster[]>([]);
   const [xp, setXp] = useState(0);
   const [charLevel, setCharLevel] = useState(1);
+  const statsRef = useRef<any>(null);
   const [stats, setStats] = useState(() => {
     const roll = () => 3 + Math.floor(Math.random() * 16);
     return { str: roll(), int: roll(), wis: roll(), con: roll(), dex: roll(), cha: roll() };
@@ -423,6 +424,9 @@ export default function Maze({ onEvent, focusTeam, onExtinct, onReset }: { onEve
       drawIcon(c.icon, c.pos.x, c.pos.y);
     }
     if (blink) drawIcon('🧙', player.x, player.y);
+    { const px = (player.x - camX) * CELL + CELL / 2, py = (player.y - camY) * CELL + CELL / 2;
+      ctx.strokeStyle = '#fbbf24'; ctx.lineWidth = 2;
+      ctx.beginPath(); ctx.arc(px, py, CELL / 2 - 1, 0, Math.PI * 2); ctx.stroke(); }
     // Bandiera sul centro della base di ciascun team, piccola in un angolo
     // e disegnata per ultima: resta visibile anche se un membro (o tu, per
     // la Compagnia, la cui base sei tu) sta sulla casella, invece di
@@ -631,6 +635,7 @@ export default function Maze({ onEvent, focusTeam, onExtinct, onReset }: { onEve
   useEffect(() => { saveRef.current = { grid, doors, hp, level, xp, potions, playerKeys }; });
   const charLevelRef = useRef(charLevel); useEffect(() => { charLevelRef.current = charLevel; }, [charLevel]);
   useEffect(() => { playerRef.current = player; }, [player]);
+  useEffect(() => { statsRef.current = stats; }, [stats]);
   useEffect(() => { if (hp <= 0) siren(); }, [hp]);
   useEffect(() => { const unlock = () => audioCtx(); window.addEventListener('pointerdown', unlock); window.addEventListener('keydown', unlock); return () => { window.removeEventListener('pointerdown', unlock); window.removeEventListener('keydown', unlock); }; }, []);
   const monstersRef = useRef<Monster[]>([]);
@@ -646,6 +651,7 @@ export default function Maze({ onEvent, focusTeam, onExtinct, onReset }: { onEve
           setSavedMaze({ grid: s.grid, doors: s.doors });
           if (s.player) { setPlayer(s.player); playerHomeRef.current = s.playerHome ?? s.player; }
           if (s.companions) updateCompanions(s.companions);
+          if (s.stats) { setStats(s.stats); statsRef.current = s.stats; }
           if (s.birthsDeaths) { birthsDeathsRef.current = s.birthsDeaths; setBirthsDeathsState(s.birthsDeaths); }
           if (typeof s.hp === 'number') setHp(s.hp);
           if (typeof s.gold === 'number') { setGold(s.gold); goldRef.current = s.gold; }
@@ -673,7 +679,7 @@ export default function Maze({ onEvent, focusTeam, onExtinct, onReset }: { onEve
         const cur = saveRef.current;
         localStorage.setItem('telengard2-save', JSON.stringify({
           grid: cur.grid, doors: Array.from(cur.doors), player: playerRef.current,
-          companions: companionsRef.current, playerHome: playerHomeRef.current, birthsDeaths: birthsDeathsRef.current, hp: cur.hp, gold: goldRef.current,
+          companions: companionsRef.current, playerHome: playerHomeRef.current, birthsDeaths: birthsDeathsRef.current, stats: statsRef.current, hp: cur.hp, gold: goldRef.current,
           level: cur.level, xp: cur.xp, charLevel: charLevelRef.current, potions: cur.potions, playerKeys: cur.playerKeys, monsters: monstersRef.current, objects: objectsRef.current,
           teamXp: Object.fromEntries(teamXpRef.current), extinctTeams: extinctRef.current,
           lastKiller: Object.fromEntries(lastKillerRef.current), story: storyValueRef.current,
@@ -1164,7 +1170,7 @@ export default function Maze({ onEvent, focusTeam, onExtinct, onReset }: { onEve
           updateCompanions(next);
         }
       }
-    }, 5000);
+    }, 10000);
     return () => clearInterval(id);
     // Niente `player` nelle dipendenze: muoversi non deve azzerare il timer del mondo.
   }, [isFloor, randomFloor, exit]);
