@@ -82,8 +82,8 @@ function generateMaze(): { grid: boolean[][]; doors: Set<string> } {
       const north = hi & 3;        // 0,1 = aperto, 2 = porta, 3 = muro
       const west = (hi >> 2) & 3;
       grid[cy * 2 + 1][cx * 2 + 1] = false;
-      if (north < 3 && cy > 0) { grid[cy * 2][cx * 2 + 1] = false; if (north === 2) doors.add(`${cx * 2 + 1},${cy * 2}`); }
-      if (west < 3 && cx > 0) { grid[cy * 2 + 1][cx * 2] = false; if (west === 2) doors.add(`${cx * 2},${cy * 2 + 1}`); }
+      if (north < 3 && cy > 0) { grid[cy * 2][cx * 2 + 1] = false; if (north === 2 && Math.random() < 0.15) doors.add(`${cx * 2 + 1},${cy * 2}`); }
+      if (west < 3 && cx > 0) { grid[cy * 2 + 1][cx * 2] = false; if (west === 2 && Math.random() < 0.15) doors.add(`${cx * 2},${cy * 2 + 1}`); }
     }
   }
   // Struttura sopra la base Telengard: stanze di dimensioni varie scavate
@@ -216,7 +216,7 @@ export default function Maze({ onEvent, focusTeam, onExtinct, onReset }: { onEve
   const highlightRef = useRef<{ team: string; until: number } | null>(null); // bandiera fissa della Compagnia
   const keysRef = useRef(new Map<string, number>()); // chiavi possedute per team: una si consuma a ogni porta aperta
   const openedDoorsRef = useRef(new Map<string, number>()); // porta -> turno di apertura: si richiude dopo 5 turni
-  const [playerKeys, setPlayerKeys] = useState(2);
+  const [playerKeys, setPlayerKeys] = useState(5);
   const [extinctTeams, setExtinctTeams] = useState<{ team: string; cause: string }[]>([]);
   const extinctRef = useRef<{ team: string; cause: string }[]>([]);
   const lastKillerRef = useRef(new Map<string, string>());
@@ -548,7 +548,7 @@ export default function Maze({ onEvent, focusTeam, onExtinct, onReset }: { onEve
     wealthRef.current = new Map();
     keysRef.current = new Map();
     openedDoorsRef.current = new Map();
-    setPlayerKeys(2); keysRef.current.set(PLAYER_TEAM, 2);
+    setPlayerKeys(5); keysRef.current.set(PLAYER_TEAM, 5);
     // Gruppi di mostri per tipo, ognuno con la sua zona da presidiare
     const groups: Monster[] = [];
     // Un gruppo per ogni razza Telengard + gruppi extra (anche stessa razza) finché c'è spazio
