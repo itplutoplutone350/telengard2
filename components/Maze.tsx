@@ -652,7 +652,9 @@ export default function Maze({ onEvent, focusTeam, onExtinct, onReset, onTeamCli
     const alive = new Map<string, number>();
     for (const m of monsters) alive.set(m.team, (alive.get(m.team) ?? 0) + 1);
     alive.set(PLAYER_TEAM, companions.length + 1);
-    const stats = Array.from(alive.entries()).map(([team, a]) => ({ team, id: teamId(team), icon: team === PLAYER_TEAM ? '🧙' : (monsters.find(m => m.team === team)?.icon ?? '👾'), alive: a, dead: team === PLAYER_TEAM ? Math.max(birthsDeaths.deaths, 4 + birthsDeaths.births - companions.length) : (teamDeathsRef.current.get(team) ?? 0) }));
+    for (const team of teamDeathsRef.current.keys()) if (!alive.has(team)) alive.set(team, 0);
+    const iconOf = (team: string) => team === PLAYER_TEAM ? '🧙' : (monsters.find(m => m.team === team)?.icon ?? MONSTER_TYPES.find(t => t.name === team.split(' — ')[0])?.icon ?? '👾');
+    const stats = Array.from(alive.entries()).map(([team, a]) => ({ team, id: teamId(team), icon: iconOf(team), alive: a, dead: team === PLAYER_TEAM ? Math.max(birthsDeaths.deaths, 4 + birthsDeaths.births - companions.length) : (teamDeathsRef.current.get(team) ?? 0) }));
     onTeamStats?.(stats);
   }, [monsters, companions, birthsDeaths]);
   useEffect(() => { statsRef.current = stats; }, [stats]);
@@ -687,6 +689,8 @@ export default function Maze({ onEvent, focusTeam, onExtinct, onReset, onTeamCli
           if (s.teamXp) teamXpRef.current = new Map(Object.entries(s.teamXp));
           if (Array.isArray(s.extinctTeams)) { extinctRef.current = s.extinctTeams; setExtinctTeams(s.extinctTeams); onExtinct?.(s.extinctTeams); }
           if (s.lastKiller) lastKillerRef.current = new Map(Object.entries(s.lastKiller));
+          if (s.teamDeaths) teamDeathsRef.current = new Map(Object.entries(s.teamDeaths));
+          if (s.teamIds) teamIdsRef.current = new Map(Object.entries(s.teamIds));
           if (Array.isArray(s.story) && s.story.length) setStory(s.story);
           if (typeof s.chapter === 'number') chapterRef.current = s.chapter;
           if (typeof s.era === 'number') { eraRef.current = s.era; setEra(s.era); }
@@ -704,7 +708,7 @@ export default function Maze({ onEvent, focusTeam, onExtinct, onReset, onTeamCli
           companions: companionsRef.current, playerHome: playerHomeRef.current, birthsDeaths: birthsDeathsRef.current, stats: statsRef.current, hp: cur.hp, gold: goldRef.current,
           level: cur.level, xp: cur.xp, charLevel: charLevelRef.current, potions: cur.potions, playerKeys: cur.playerKeys, monsters: monstersRef.current, objects: objectsRef.current,
           teamXp: Object.fromEntries(teamXpRef.current), extinctTeams: extinctRef.current,
-          lastKiller: Object.fromEntries(lastKillerRef.current), story: storyValueRef.current,
+          lastKiller: Object.fromEntries(lastKillerRef.current), teamDeaths: Object.fromEntries(teamDeathsRef.current), teamIds: Object.fromEntries(teamIdsRef.current), story: storyValueRef.current,
           chapter: chapterRef.current, era: eraRef.current, lastDominant: lastDominantRef.current,
         }));
       } catch {}
@@ -1433,6 +1437,7 @@ export default function Maze({ onEvent, focusTeam, onExtinct, onReset, onTeamCli
           // il prossimo capitolo saltava i numeri.
           chapterRef.current = 1; lastDominantRef.current = null; eraRef.current = 0; setEra(0);
           chronicleRef.current = new Map(); lastKillerRef.current = new Map();
+          teamDeathsRef.current = new Map(); teamIdsRef.current = new Map();
           lastFleeRef.current = new Map(); worldTurnRef.current = 0; trailRef.current = [];
           const chapterOne = ['Capitolo I — Sei sceso nelle sale di mattoni rossi in cerca della Corona di Telengard. Le razze del dungeon si contendono le zone: sfrutta le loro guerre.'];
           storyValueRef.current = chapterOne; setStory(chapterOne);
