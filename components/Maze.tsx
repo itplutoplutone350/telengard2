@@ -253,6 +253,7 @@ export default function Maze({ onEvent, focusTeam, onExtinct, onReset }: { onEve
   useEffect(() => { setPan({ x: 0, y: 0 }); }, [player]);
   useEffect(() => {
     if (!focusTeam) return;
+    canvasRef.current?.scrollIntoView({ behavior: 'smooth', block: 'center' });
     highlightRef.current = { team: focusTeam.team, until: Date.now() + 30000 }; battleNoise();
     if (focusTeam.team === PLAYER_TEAM) {
       const home = playerHomeRef.current ?? player;
