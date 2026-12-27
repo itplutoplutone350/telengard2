@@ -1005,6 +1005,17 @@ export default function Maze({ onEvent, focusTeam, onExtinct, onReset }: { onEve
         {
           let next = companionsRef.current.map(c => ({ ...c }));
           let partyKilled = false;
+          // Anche il capo combatte automaticamente, come gli altri:
+          // se un mostro è adiacente, lo colpisce a ogni turno del mondo.
+          {
+            const enemy = ms.find(m => m.hp > 0 && Math.abs(m.pos.x - playerRef.current.x) + Math.abs(m.pos.y - playerRef.current.y) === 1);
+            if (enemy) {
+              const dmg = Math.max(1, Math.floor(Math.random() * 8) + 1);
+              enemy.hp -= dmg;
+              say(`⚔️ Combatti automaticamente ${enemy.icon} ${enemy.name} ([[${enemy.team}]]): infliggi ${dmg} danni.`, 'info', true);
+              if (enemy.hp <= 0) { recordKill(enemy.team, PLAYER_TEAM, ms.some(o => o !== enemy && o.team === enemy.team && o.hp > 0)); partyKilled = true; say(`🛡️ Hai ucciso ${enemy.icon} ${enemy.name}!`, 'info', true); const up = awardTeamXp(PLAYER_TEAM, enemy.mlevel * enemy.rank * 10); if (up) say(up, 'info', true); }
+            }
+          }
           for (const c of next) {
             const enemy = ms.find(m => m.hp > 0 && Math.abs(m.pos.x - c.pos.x) + Math.abs(m.pos.y - c.pos.y) === 1);
             if (enemy) {
