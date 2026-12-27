@@ -1187,7 +1187,7 @@ export default function Maze({ onEvent, focusTeam, onExtinct, onReset }: { onEve
     // lasciato, il secondo quella prima ancora, e così via.
     updateCompanions(companionsRef.current.map((c, i) => i < followers ? {
       ...c,
-      pos: trailRef.current[Math.min(i, trailRef.current.length - 1)] ?? player,
+      pos: Math.random() < 0.5 ? (trailRef.current[Math.min(i, trailRef.current.length - 1)] ?? player) : c.pos,
     } : c));
     setPlayer(next);
   }, [player]);
