@@ -62,7 +62,7 @@ export default function Page() {
         </button>
         <div style={{ display: 'flex', gap: 12, flexWrap: 'wrap' }}>
           <Console title="ℹ️ Informazioni richieste" background="#450a0a" log={infoLog} showInput={false} rows={10} onTeamClick={(team) => setFocusTeam({ team, nonce: Date.now() })} />
-          <Console title="⚔️ Eventi di gioco" log={log} interpreterRef={interpRef} rows={10} onTeamClick={(team) => setFocusTeam({ team, nonce: Date.now() })} />
+          <Console title="⚔️ Eventi di gioco" log={log} showInput={false} rows={10} onTeamClick={(team) => setFocusTeam({ team, nonce: Date.now() })} />
         </div>
         <div style={{ background: '#111827', border: '1px solid #374151', borderRadius: 6, padding: '8px 10px', marginTop: 12, fontSize: 13, height: 300, overflowY: 'auto', lineHeight: '20px' }}>
           <strong>🪦 Elenco team deceduti</strong>
