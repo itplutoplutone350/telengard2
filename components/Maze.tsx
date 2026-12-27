@@ -864,7 +864,7 @@ export default function Maze({ onEvent, focusTeam, onExtinct, onReset, onTeamCli
           if (doors.has(`${pos.x},${pos.y}`) && !openedDoorsRef.current.has(`${pos.x},${pos.y}`)) {
             keysRef.current.set(m.team, Math.max(0, (keysRef.current.get(m.team) ?? 2) - 1));
             openedDoorsRef.current.set(`${pos.x},${pos.y}`, worldTurnRef.current);
-            setMessage(`🚪 ${m.team} apre una porta con una chiave (ne restano ${keysRef.current.get(m.team)}).`);
+            setMessage(`🚪 #${teamId(m.team)} ${m.team} apre una porta con una chiave (ne restano ${keysRef.current.get(m.team)}).`);
             { const up = awardTeamXp(m.team, 5); if (up) events.push(up); }
           }
           m.pos = pos;
