@@ -180,11 +180,11 @@ export default function Maze({ onEvent, focusTeam, onExtinct, onReset }: { onEve
   const [monsters, setMonsters] = useState<Monster[]>([]);
   const [xp, setXp] = useState(0);
   const [charLevel, setCharLevel] = useState(1);
-  const statsRef = useRef<any>(null);
   const [stats, setStats] = useState(() => {
     const roll = () => 3 + Math.floor(Math.random() * 16);
     return { str: roll(), int: roll(), wis: roll(), con: roll(), dex: roll(), cha: roll() };
   });
+  const statsRef = useRef<any>(stats);
   const [objects, setObjects] = useState<{ pos: Pos; icon: string; value?: number }[]>([]);
   const objectsRef = useRef<{ pos: Pos; icon: string; value?: number }[]>([]);
   const wealthRef = useRef(new Map<string, number>());
