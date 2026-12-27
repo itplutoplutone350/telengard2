@@ -242,7 +242,7 @@ export default function Maze({ onEvent, focusTeam, onExtinct, onReset, onTeamCli
         c.owner = team;
         c.pos = { x: home.x + (crownsRef.current.indexOf(c) % 2), y: home.y + Math.floor(crownsRef.current.indexOf(c) / 2) };
         changed = true;
-        trumpetFanfare(); say(`📣👑 ANNUNCIO SPECIALE: #${teamId(team)} [[${team}]] ha preso la ${c.name}! Ora è alla loro bandiera.`, 'event');
+        trumpetFanfare(); say(`📣👑 ANNUNCIO SPECIALE: #${teamId(team)} [[${team}]] ha preso la ${c.name}! Ora è alla loro bandiera.`, 'event'); say(`📣👑 #${teamId(team)} [[${team}]] ha preso la ${c.name}!`, 'info');
         const owned = crownsRef.current.filter(x => x.owner === team).length;
         if (owned >= 4) { setWinner(team); say(`🏆 #${teamId(team)} [[${team}]] ha preso tutte e 4 le corone e VINCE il dungeon!`, 'event'); }
       }
@@ -415,6 +415,7 @@ export default function Maze({ onEvent, focusTeam, onExtinct, onReset, onTeamCli
     drawIcon('🏁', exit.x, exit.y);
     for (const o of objects) drawIcon(o.icon, o.pos.x, o.pos.y);
     for (const c of crowns) {
+      if (!blink && !c.owner) continue;
       if (c.pos.x < camX || c.pos.x >= camX + VIEW_W || c.pos.y < camY || c.pos.y >= camY + VIEW_H) continue;
       const px = (c.pos.x - camX) * CELL + CELL / 2, py = (c.pos.y - camY) * CELL + CELL / 2;
       ctx.fillStyle = c.color; ctx.beginPath(); ctx.arc(px, py, CELL / 2 - 1, 0, Math.PI * 2); ctx.fill();
@@ -1060,7 +1061,7 @@ export default function Maze({ onEvent, focusTeam, onExtinct, onReset, onTeamCli
           if (share > 0.08 && (!lastDominantRef.current || lastDominantRef.current.team !== top.team || band > lastDominantRef.current.band)) {
             chapterRef.current += 1;
             lastDominantRef.current = { team: top.team, band };
-            const chapter = `Capitolo ${chapterRef.current} — ${top.icon} #${teamId(top.team)} [[${top.team}]] domina il dungeon con ${top.count} ${top.race} (${Math.round(share * 100)}% della forza totale, livello team ${teamLevel(top.team)}): le altre razze si ritirano nelle loro zone. La Corona sembra più lontana, ma ogni impero crea i suoi nemici.`;
+            const chapter = `Capitolo ${chapterRef.current} — ${top.icon} #${teamId(top.team)} [[${top.team}]] domina il dungeon con ${top.count} ${top.race} (${Math.round(share * 100)}% della forza totale, livello team ${teamLevel(top.team)}): le altre razze si ritirano nelle loro zone. ${(() => { const owners = crownsRef.current.filter(c => c.owner); if (!owners.length) return 'Le quattro corone attendono ancora chi le raccolga.'; const counts = new Map<string, number>(); for (const c of owners) counts.set(c.owner!, (counts.get(c.owner!) ?? 0) + 1); const best = Array.from(counts.entries()).sort((a, b) => b[1] - a[1])[0]; return `A guidare la corsa alle corone è #${teamId(best[0])} [[${best[0]}]] con ${best[1]} corona/e su 4.`; })()} Ogni impero crea i suoi nemici.`;
             setStory(prev => [...prev.slice(-19), chapter]);
           } else if (share <= 0.06) {
             lastDominantRef.current = null; // dominanza finita: se torna, sarà un nuovo capitolo
