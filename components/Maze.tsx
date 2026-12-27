@@ -146,7 +146,7 @@ function bellTolls() { for (let i = 0; i < 3; i++) playTone(220, 1.2, 'sine', 0.
 function siren() { for (let i = 0; i < 6; i++) playTone(i % 2 ? 660 : 880, 0.35, 'square', 0.12, i * 0.35); }
 function battleNoise() { for (let i = 0; i < 8; i++) playTone(120 + Math.random() * 300, 0.12, 'sawtooth', 0.06, i * 0.1); }
 
-export default function Maze({ onEvent, focusTeam, onExtinct, onReset, onTeamClick, onTeamStats }: { onEvent?: (msg: string, channel?: 'info' | 'event') => void; focusTeam?: { team: string; nonce: number } | null; onExtinct?: (list: { team: string; cause: string }[]) => void; onReset?: () => void; onTeamClick?: (team: string) => void; onTeamStats?: (stats: { team: string; alive: number; dead: number }[]) => void }) {
+export default function Maze({ onEvent, focusTeam, onExtinct, onReset, onTeamClick, onTeamStats }: { onEvent?: (msg: string, channel?: 'info' | 'event') => void; focusTeam?: { team: string; nonce: number } | null; onExtinct?: (list: { team: string; cause: string }[]) => void; onReset?: () => void; onTeamClick?: (team: string) => void; onTeamStats?: (stats: { team: string; id: number; alive: number; dead: number }[]) => void }) {
   const [seed, setSeed] = useState(0);
   const [savedMaze, setSavedMaze] = useState<{ grid: boolean[][]; doors: string[] } | null>(null);
   const generated = useMemo(() => generateMaze(), [seed]);
@@ -220,6 +220,8 @@ export default function Maze({ onEvent, focusTeam, onExtinct, onReset, onTeamCli
   const [extinctTeams, setExtinctTeams] = useState<{ team: string; cause: string }[]>([]);
   const extinctRef = useRef<{ team: string; cause: string }[]>([]);
   const teamDeathsRef = useRef(new Map<string, number>());
+  const teamIdsRef = useRef(new Map<string, number>());
+  const teamId = (team: string) => { if (!teamIdsRef.current.has(team)) teamIdsRef.current.set(team, teamIdsRef.current.size + 1); return teamIdsRef.current.get(team)!; };
   const lastKillerRef = useRef(new Map<string, string>());
   // Registra subito l'estinzione quando muore l'ultimo membro, con il team
   // responsabile come link [[...]]: prima si scopriva solo alla Cronaca
@@ -650,7 +652,7 @@ export default function Maze({ onEvent, focusTeam, onExtinct, onReset, onTeamCli
     const alive = new Map<string, number>();
     for (const m of monsters) alive.set(m.team, (alive.get(m.team) ?? 0) + 1);
     alive.set(PLAYER_TEAM, companions.length + 1);
-    const stats = Array.from(alive.entries()).map(([team, a]) => ({ team, alive: a, dead: team === PLAYER_TEAM ? Math.max(birthsDeaths.deaths, 4 + birthsDeaths.births - companions.length) : (teamDeathsRef.current.get(team) ?? 0) }));
+    const stats = Array.from(alive.entries()).map(([team, a]) => ({ team, id: teamId(team), alive: a, dead: team === PLAYER_TEAM ? Math.max(birthsDeaths.deaths, 4 + birthsDeaths.births - companions.length) : (teamDeathsRef.current.get(team) ?? 0) }));
     onTeamStats?.(stats);
   }, [monsters, companions, birthsDeaths]);
   useEffect(() => { statsRef.current = stats; }, [stats]);
@@ -1305,8 +1307,8 @@ export default function Maze({ onEvent, focusTeam, onExtinct, onReset, onTeamCli
     // senza 30+ messaggi separati che fanno saltare lo scroll riga per riga.
     say([
       `📋 Team nel labirinto (${rows.length + 1} team, ${monsters.length} mostri + la tua Compagnia) — aggiornato ora, premi di nuovo Elenco per rinfrescare:`,
-      ...rows.map(r => `${r.icon} [[${r.team}]] — razza ${r.race}, ${r.count} individui · livello team ${teamLevel(r.team)} (${teamXpRef.current.get(r.team) ?? 0} XP)`),
-      `🧙 [[${PLAYER_TEAM}]] — razza Umani, ${companions.length + 1} individui (tu sei il capo) · livello team ${teamLevel(PLAYER_TEAM)} (${teamXpRef.current.get(PLAYER_TEAM) ?? 0} XP)`, 
+      ...rows.map(r => `#${teamId(r.team)} ${r.icon} [[${r.team}]] — razza ${r.race}, ${r.count} individui · livello team ${teamLevel(r.team)} (${teamXpRef.current.get(r.team) ?? 0} XP)`),
+      `#${teamId(PLAYER_TEAM)} 🧙 [[${PLAYER_TEAM}]] — razza Umani, ${companions.length + 1} individui (tu sei il capo) · livello team ${teamLevel(PLAYER_TEAM)} (${teamXpRef.current.get(PLAYER_TEAM) ?? 0} XP)`, 
     ].join('\n'), 'info');
   }, [monsters, companions]);
 
