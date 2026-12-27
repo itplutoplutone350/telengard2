@@ -1115,7 +1115,7 @@ export default function Maze({ onEvent, focusTeam, onExtinct, onReset }: { onEve
                 keysRef.current.set(PLAYER_TEAM, Math.max(0, (keysRef.current.get(PLAYER_TEAM) ?? 2) - 1));
                 setPlayerKeys(keysRef.current.get(PLAYER_TEAM) ?? 2);
                 openedDoorsRef.current.set(`${c.pos.x},${c.pos.y}`, worldTurnRef.current);
-                setMessage(`🚪 Un compagno apre una porta con una chiave (ne restano ${keysRef.current.get(PLAYER_TEAM)}).`);
+                say(`🚪 Un compagno apre una porta con una chiave (ne restano ${keysRef.current.get(PLAYER_TEAM)}).`, 'info');
               }
               const key = objectsRef.current.find(o => o.icon === '🗝️' && o.pos.x === c.pos.x && o.pos.y === c.pos.y);
               if (key) {
