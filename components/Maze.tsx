@@ -1282,13 +1282,13 @@ export default function Maze({ onEvent, focusTeam, onExtinct, onReset }: { onEve
     for (const m of monsters) byTeam.set(m.team, [...(byTeam.get(m.team) ?? []), m]);
     const rows = Array.from(byTeam.entries())
       .map(([team, members]) => ({ team, race: members[0].name, icon: members[0].icon, count: members.length }))
-      .sort((a, b) => b.count - a.count || a.race.localeCompare(b.race));
+      .sort((a, b) => (teamXpRef.current.get(a.team) ?? 0) - (teamXpRef.current.get(b.team) ?? 0) || a.count - b.count);
     // Un unico blocco: l'elenco arriva intero nella finestra informazioni,
     // senza 30+ messaggi separati che fanno saltare lo scroll riga per riga.
     say([
       `📋 Team nel labirinto (${rows.length + 1} team, ${monsters.length} mostri + la tua Compagnia) — aggiornato ora, premi di nuovo Elenco per rinfrescare:`,
-      `🧙 [[${PLAYER_TEAM}]] — razza Umani, ${companions.length + 1} individui (tu sei il capo) · livello team ${teamLevel(PLAYER_TEAM)} (${teamXpRef.current.get(PLAYER_TEAM) ?? 0} XP)`,
       ...rows.map(r => `${r.icon} [[${r.team}]] — razza ${r.race}, ${r.count} individui · livello team ${teamLevel(r.team)} (${teamXpRef.current.get(r.team) ?? 0} XP)`),
+      `🧙 [[${PLAYER_TEAM}]] — razza Umani, ${companions.length + 1} individui (tu sei il capo) · livello team ${teamLevel(PLAYER_TEAM)} (${teamXpRef.current.get(PLAYER_TEAM) ?? 0} XP)`, 
     ].join('\n'), 'info');
   }, [monsters, companions]);
 
