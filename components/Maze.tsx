@@ -1007,8 +1007,14 @@ export default function Maze({ onEvent, focusTeam, onExtinct, onReset }: { onEve
           let partyKilled = false;
           // Anche il capo combatte automaticamente, come gli altri:
           // se un mostro è adiacente, lo colpisce a ogni turno del mondo.
+          // Non da morto (HP 0 = gioco finito) e non attraverso una porta
+          // chiusa su cui il mostro sta fermo: saveRef tiene gli HP correnti
+          // per questo intervallo, che non ha `hp` tra le dipendenze.
           {
-            const enemy = ms.find(m => m.hp > 0 && Math.abs(m.pos.x - playerRef.current.x) + Math.abs(m.pos.y - playerRef.current.y) === 1);
+            const enemy = saveRef.current.hp > 0
+              ? ms.find(m => m.hp > 0 && Math.abs(m.pos.x - playerRef.current.x) + Math.abs(m.pos.y - playerRef.current.y) === 1
+                  && !(doors.has(`${m.pos.x},${m.pos.y}`) && !openedDoorsRef.current.has(`${m.pos.x},${m.pos.y}`)))
+              : undefined;
             if (enemy) {
               const dmg = Math.max(1, Math.floor(Math.random() * 8) + 1);
               enemy.hp -= dmg;
