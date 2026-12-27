@@ -1212,7 +1212,7 @@ export default function Maze({ onEvent, focusTeam, onExtinct, onReset }: { onEve
         monsterTurn(next, rest);
       } else {
         const updated = monsters.map(m => m === monster ? { ...m, hp: m.hp - dmg } : m);
-        say(`${monster.icon} Colpisci ${monster.name} per ${dmg} (HP mostro ${monster.hp - dmg}). Contrattacco: ${counter} danni.`);
+        say(`${monster.icon} Colpisci ${monster.name} per ${dmg} (HP mostro ${monster.hp - dmg}). Contrattacco: ${counter} danni.`, 'info');
         monsterTurn(player, updated);
       }
       return;
