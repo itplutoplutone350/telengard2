@@ -1377,17 +1377,18 @@ export default function Maze({ onEvent, focusTeam, onExtinct, onReset }: { onEve
       </div>
       <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 56px)', gap: 6, justifyContent: 'center', marginTop: 8 }}>
         <span />
-        <button style={{ ...btn, opacity: isFloor(player.x + (0), player.y + (-1)) ? 1 : 0.35 }} onClick={() => move(0, -1)} aria-label="Nord">⬆️</button>
+        <button style={{ ...btn, opacity: isFloor(player.x + (0), player.y + (-1)) ? 1 : 0.35 }} onClick={() => move(0, -1)} aria-label="Nord">▲</button>
         <span />
-        <button style={{ ...btn, opacity: isFloor(player.x + (-1), player.y + (0)) ? 1 : 0.35 }} onClick={() => move(-1, 0)} aria-label="Ovest">⬅️</button>
-        <button style={{ ...btn, opacity: isFloor(player.x + (0), player.y + (1)) ? 1 : 0.35 }} onClick={() => move(0, 1)} aria-label="Sud">⬇️</button>
-        <button style={{ ...btn, opacity: isFloor(player.x + (1), player.y + (0)) ? 1 : 0.35 }} onClick={() => move(1, 0)} aria-label="Est">➡️</button>
+        <button style={{ ...btn, opacity: isFloor(player.x + (-1), player.y + (0)) ? 1 : 0.35 }} onClick={() => move(-1, 0)} aria-label="Ovest">◀</button>
+        <button style={{ ...btn, opacity: isFloor(player.x + (0), player.y + (1)) ? 1 : 0.35 }} onClick={() => move(0, 1)} aria-label="Sud">▼</button>
+        <button style={{ ...btn, opacity: isFloor(player.x + (1), player.y + (0)) ? 1 : 0.35 }} onClick={() => move(1, 0)} aria-label="Est">▶</button>
       </div>
 
       <div style={{ marginTop: 10, minHeight: 22, color: hp <= 0 ? '#fff' : '#fde68a', background: hp <= 0 ? '#b91c1c' : 'transparent', fontWeight: hp <= 0 ? 'bold' : 'normal', fontSize: hp <= 0 ? 18 : 14, padding: hp <= 0 ? '10px' : 0, borderRadius: 6, textAlign: hp <= 0 ? 'center' : 'left' }}>{hp <= 0 ? '💀 SEI MORTO! IL GIOCO È FINITO. Premi 🎲 Nuovo labirinto per ricominciare.' : message}</div>
       <div style={{ fontSize: 12, color: '#9ca3af' }}>
-        Posizione ({player.x}, {player.y}) · {(() => { const near = monsters.filter(m => m.hp > 0).map(m => ({ m, d: Math.abs(m.pos.x - player.x) + Math.abs(m.pos.y - player.y) })).sort((a, b) => a.d - b.d)[0]; return near ? `Nemico più vicino: ${near.m.icon} ${near.m.name} a ${near.d} caselle ${near.m.pos.y < player.y ? '⬆️' : near.m.pos.y > player.y ? '⬇️' : ''}${near.m.pos.x < player.x ? '⬅️' : near.m.pos.x > player.x ? '➡️' : ''}` : 'Nessun nemico'; })()} · Passaggi liberi:{' '}
-        {[['Nord',0,-1],['Est',1,0],['Sud',0,1],['Ovest',-1,0]].filter(([,dx,dy]) => isFloor(player.x+(dx as number), player.y+(dy as number))).map(([n]) => n).join(', ') || 'nessuno'}
+        Posizione ({player.x}, {player.y}) · {(() => { const near = monsters.filter(m => m.hp > 0).map(m => ({ m, d: Math.abs(m.pos.x - player.x) + Math.abs(m.pos.y - player.y) })).sort((a, b) => a.d - b.d)[0]; return near ? `Nemico più vicino: ${near.m.icon} ${near.m.name} a ${near.d} caselle ${near.m.pos.y < player.y ? '▲' : near.m.pos.y > player.y ? '▼' : ''}${near.m.pos.x < player.x ? '◀' : near.m.pos.x > player.x ? '▶' : ''}` : 'Nessun nemico'; })()} · Passaggi liberi:{' '}
+        {[['Nord',0,-1],['Est',1,0],['Sud',0,1],['Ovest',-1,0]].filter(([,dx,dy]) => isFloor(player.x+(dx as number), player.y+(dy as number)) && !doors.has(`${player.x+(dx as number)},${player.y+(dy as number)}`)).map(([n]) => n).join(', ') || 'nessuno'}
+        {[['Nord',0,-1],['Est',1,0],['Sud',0,1],['Ovest',-1,0]].filter(([,dx,dy]) => doors.has(`${player.x+(dx as number)},${player.y+(dy as number)}`)).map(([n]) => ` 🔒 Porta chiusa a ${n} (serve chiave)`).join('')}
       </div>
 
       <div style={{ display: 'flex', gap: 6, justifyContent: 'center', flexWrap: 'wrap', marginTop: 8 }}>
