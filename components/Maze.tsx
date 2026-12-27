@@ -31,6 +31,7 @@ const MONSTER_TYPES = [
   { name: 'Dragon', icon: '🐉', undead: false, special: 'firebreath' },
 ];
 const OBJECTS = ['💰', '🗝️', '🧪', '⚔️', '🛡️'];
+const CROWNS = [{ name: 'Corona Rossa', color: '#ef4444' }, { name: 'Corona Blu', color: '#3b82f6' }, { name: 'Corona Verde', color: '#22c55e' }, { name: 'Corona Viola', color: '#a855f7' }];
 
 // Statistiche originali Telengard (listato BASIC Atari, DSKTEL.BAS, Dan Boris 2008):
 // non esiste una tabella per razza: contano rango (1-20) e livello del mostro (ML).
@@ -146,7 +147,7 @@ function bellTolls() { for (let i = 0; i < 3; i++) playTone(220, 1.2, 'sine', 0.
 function siren() { for (let i = 0; i < 6; i++) playTone(i % 2 ? 660 : 880, 0.35, 'square', 0.12, i * 0.35); }
 function battleNoise() { for (let i = 0; i < 8; i++) playTone(120 + Math.random() * 300, 0.12, 'sawtooth', 0.06, i * 0.1); }
 
-export default function Maze({ onEvent, focusTeam, onExtinct, onReset, onTeamClick, onTeamStats }: { onEvent?: (msg: string, channel?: 'info' | 'event') => void; focusTeam?: { team: string; nonce: number } | null; onExtinct?: (list: { team: string; cause: string }[]) => void; onReset?: () => void; onTeamClick?: (team: string) => void; onTeamStats?: (stats: { team: string; id: number; icon: string; alive: number; dead: number }[]) => void }) {
+export default function Maze({ onEvent, focusTeam, onExtinct, onReset, onTeamClick, onTeamStats }: { onEvent?: (msg: string, channel?: 'info' | 'event') => void; focusTeam?: { team: string; nonce: number } | null; onExtinct?: (list: { team: string; cause: string }[]) => void; onReset?: () => void; onTeamClick?: (team: string) => void; onTeamStats?: (stats: { team: string; id: number; icon: string; alive: number; dead: number; crowns: number }[]) => void }) {
   const [seed, setSeed] = useState(0);
   const [savedMaze, setSavedMaze] = useState<{ grid: boolean[][]; doors: string[] } | null>(null);
   const generated = useMemo(() => generateMaze(), [seed]);
@@ -220,6 +221,9 @@ export default function Maze({ onEvent, focusTeam, onExtinct, onReset, onTeamCli
   const [extinctTeams, setExtinctTeams] = useState<{ team: string; cause: string }[]>([]);
   const extinctRef = useRef<{ team: string; cause: string }[]>([]);
   const teamDeathsRef = useRef(new Map<string, number>());
+  const crownsRef = useRef<{ name: string; color: string; pos: Pos; owner: string | null }[]>([]);
+  const [crowns, setCrowns] = useState<{ name: string; color: string; pos: Pos; owner: string | null }[]>([]);
+  const [winner, setWinner] = useState<string | null>(null);
   const teamIdsRef = useRef(new Map<string, number>());
   const teamId = (team: string) => { if (!teamIdsRef.current.has(team)) teamIdsRef.current.set(team, teamIdsRef.current.size + 1); return teamIdsRef.current.get(team)!; };
   const lastKillerRef = useRef(new Map<string, string>());
@@ -229,6 +233,21 @@ export default function Maze({ onEvent, focusTeam, onExtinct, onReset, onTeamCli
   // prima della prima Cronaca o nati e morti tra due Cronache si perdevano,
   // e se l'ultimo colpo era del capo in persona il responsabile restava
   // quello di un'uccisione precedente (o la frase generica).
+
+  const captureCrowns = (team: string, pos: Pos, home: Pos) => {
+    let changed = false;
+    for (const c of crownsRef.current) {
+      if (c.owner !== team && c.pos.x === pos.x && c.pos.y === pos.y) {
+        c.owner = team;
+        c.pos = { x: home.x + (crownsRef.current.indexOf(c) % 2), y: home.y + Math.floor(crownsRef.current.indexOf(c) / 2) };
+        changed = true;
+        say(`👑 #${teamId(team)} [[${team}]] ha preso la ${c.name}! Ora è alla loro bandiera.`, 'event');
+        const owned = crownsRef.current.filter(x => x.owner === team).length;
+        if (owned >= 4) { setWinner(team); say(`🏆 #${teamId(team)} [[${team}]] ha preso tutte e 4 le corone e VINCE il dungeon!`, 'event'); }
+      }
+    }
+    if (changed) setCrowns([...crownsRef.current]);
+  };
   const recordKill = (victimTeam: string, killerTeam: string, survivors: boolean) => {
     teamDeathsRef.current.set(victimTeam, (teamDeathsRef.current.get(victimTeam) ?? 0) + 1);
     lastKillerRef.current.set(victimTeam, killerTeam);
@@ -394,6 +413,12 @@ export default function Maze({ onEvent, focusTeam, onExtinct, onReset, onTeamCli
     }
     drawIcon('🏁', exit.x, exit.y);
     for (const o of objects) drawIcon(o.icon, o.pos.x, o.pos.y);
+    for (const c of crowns) {
+      if (c.pos.x < camX || c.pos.x >= camX + VIEW_W || c.pos.y < camY || c.pos.y >= camY + VIEW_H) continue;
+      const px = (c.pos.x - camX) * CELL + CELL / 2, py = (c.pos.y - camY) * CELL + CELL / 2;
+      ctx.fillStyle = c.color; ctx.beginPath(); ctx.arc(px, py, CELL / 2 - 1, 0, Math.PI * 2); ctx.fill();
+      drawIcon('👑', c.pos.x, c.pos.y);
+    }
     // Chi sta combattendo lampeggia, con le STESSE regole del turno del
     // mondo: un mostro combatte un mostro di razza diversa (non un altro
     // team della stessa razza) oppure un compagno o il capo adiacenti;
@@ -456,7 +481,7 @@ export default function Maze({ onEvent, focusTeam, onExtinct, onReset, onTeamCli
       drawFlag(playerHomeRef.current?.x ?? player.x, playerHomeRef.current?.y ?? player.y);
       ctx.font = '14px serif';
     }
-  }, [grid, doors, monsters, player, objects, exit, camX, camY, blink, VIEW_W, VIEW_H, companions]);
+  }, [grid, doors, monsters, player, objects, crowns, exit, camX, camY, blink, VIEW_W, VIEW_H, companions]);
 
   const onCanvasClick = (e: React.MouseEvent<HTMLCanvasElement>) => {
     if (dragRef.current?.moved) return;
@@ -558,6 +583,8 @@ export default function Maze({ onEvent, focusTeam, onExtinct, onReset, onTeamCli
     }
     objectsRef.current = os;
     setObjects(os);
+    crownsRef.current = CROWNS.map(c => { const pos = randomFloor(taken); taken.push(pos); return { ...c, pos, owner: null }; });
+    setCrowns(crownsRef.current); setWinner(null);
     wealthRef.current = new Map();
     keysRef.current = new Map();
     openedDoorsRef.current = new Map();
@@ -654,9 +681,9 @@ export default function Maze({ onEvent, focusTeam, onExtinct, onReset, onTeamCli
     alive.set(PLAYER_TEAM, companions.length + 1);
     for (const team of teamDeathsRef.current.keys()) if (!alive.has(team)) alive.set(team, 0);
     const iconOf = (team: string) => team === PLAYER_TEAM ? '🧙' : (monsters.find(m => m.team === team)?.icon ?? MONSTER_TYPES.find(t => t.name === team.split(' — ')[0])?.icon ?? '👾');
-    const stats = Array.from(alive.entries()).map(([team, a]) => ({ team, id: teamId(team), icon: iconOf(team), alive: a, dead: team === PLAYER_TEAM ? Math.max(birthsDeaths.deaths, 4 + birthsDeaths.births - companions.length) : (teamDeathsRef.current.get(team) ?? 0) }));
+    const stats = Array.from(alive.entries()).map(([team, a]) => ({ team, id: teamId(team), icon: iconOf(team), alive: a, dead: team === PLAYER_TEAM ? Math.max(birthsDeaths.deaths, 4 + birthsDeaths.births - companions.length) : (teamDeathsRef.current.get(team) ?? 0), crowns: crownsRef.current.filter(c => c.owner === team).length }));
     onTeamStats?.(stats);
-  }, [monsters, companions, birthsDeaths]);
+  }, [monsters, companions, birthsDeaths, crowns]);
   useEffect(() => { statsRef.current = stats; }, [stats]);
   useEffect(() => { if (hp <= 0) siren(); }, [hp]);
   useEffect(() => { const unlock = () => audioCtx(); window.addEventListener('pointerdown', unlock); window.addEventListener('keydown', unlock); return () => { window.removeEventListener('pointerdown', unlock); window.removeEventListener('keydown', unlock); }; }, []);
@@ -780,11 +807,18 @@ export default function Maze({ onEvent, focusTeam, onExtinct, onReset, onTeamCli
             const d = field.get(`${pos.x},${pos.y}`);
             if (d !== undefined && d <= 7 && d < bestRival) { bestRival = d; rivalField = field; }
           }
-          return { treasureField, rivalField };
+          let crownField: Map<string, number> | null = null; let bestCrown = Infinity;
+          for (const c of crownsRef.current.filter(c => c.owner !== team)) {
+            const field = distanceField(c.pos, 31, team);
+            const d = field.get(`${pos.x},${pos.y}`);
+            if (d !== undefined && d <= 30 && d < bestCrown) { bestCrown = d; crownField = field; }
+          }
+          return { treasureField, rivalField, crownField };
         };
         const attractionScore = (fields: ReturnType<typeof attractionFields>, nx: number, ny: number, stronger: boolean, fleeingTeam: boolean) => {
           let score = 0;
           if (fields.treasureField) score += (fields.treasureField.get(`${nx},${ny}`) ?? 11) * 1.5;
+          if (fields.crownField) score += (fields.crownField.get(`${nx},${ny}`) ?? 31) * 3;
           if (fields.rivalField) {
             const d = fields.rivalField.get(`${nx},${ny}`) ?? 8;
             score += stronger && !fleeingTeam ? d * 1.2 : -d * 1.5;
@@ -873,6 +907,7 @@ export default function Maze({ onEvent, focusTeam, onExtinct, onReset, onTeamCli
           }
           m.pos = pos;
         }
+        for (const m of ms) if (m.hp > 0) captureCrowns(m.team, m.pos, m.home);
         // Conquista di ricchezza: chi passa su oro/gemme lo porta al suo team
         {
           const remaining: typeof objectsRef.current = [];
@@ -1311,8 +1346,8 @@ export default function Maze({ onEvent, focusTeam, onExtinct, onReset, onTeamCli
     // senza 30+ messaggi separati che fanno saltare lo scroll riga per riga.
     say([
       `📋 Team nel labirinto (${rows.length + 1} team, ${monsters.length} mostri + la tua Compagnia) — aggiornato ora, premi di nuovo Elenco per rinfrescare:`,
-      ...rows.map(r => `${r.icon} #${teamId(r.team)} [[${r.team}]] — razza ${r.race}, ${r.count} individui · livello team ${teamLevel(r.team)} (${teamXpRef.current.get(r.team) ?? 0} XP)`),
-      `🧙 #${teamId(PLAYER_TEAM)} [[${PLAYER_TEAM}]] — razza Umani, ${companions.length + 1} individui (tu sei il capo) · livello team ${teamLevel(PLAYER_TEAM)} (${teamXpRef.current.get(PLAYER_TEAM) ?? 0} XP)`, 
+      ...rows.map(r => `${r.icon} #${teamId(r.team)} [[${r.team}]] — razza ${r.race}, ${r.count} individui · 👑 ${crownsRef.current.filter(c => c.owner === r.team).length}/4 corone · livello team ${teamLevel(r.team)} (${teamXpRef.current.get(r.team) ?? 0} XP)`),
+      `🧙 #${teamId(PLAYER_TEAM)} [[${PLAYER_TEAM}]] — razza Umani, ${companions.length + 1} individui (tu sei il capo) · 👑 ${crownsRef.current.filter(c => c.owner === PLAYER_TEAM).length}/4 corone · livello team ${teamLevel(PLAYER_TEAM)} (${teamXpRef.current.get(PLAYER_TEAM) ?? 0} XP)`, 
     ].join('\n'), 'info');
   }, [monsters, companions]);
 
@@ -1358,7 +1393,7 @@ export default function Maze({ onEvent, focusTeam, onExtinct, onReset, onTeamCli
     <div style={{ background: '#111827', padding: 12, borderRadius: 8, marginBottom: 16 }}>
       <style>{`@keyframes telengard-blink { 0%,100% { opacity: 1; transform: scale(1.15); } 50% { opacity: 0.15; transform: scale(0.9); } } .telengard-player { animation: telengard-blink 0.8s steps(1) infinite; display:inline-block; }`}</style>
       <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 8, marginBottom: 4 }}>
-        <strong>🗺️ Labirinto — Livello {level}</strong>
+        <strong>🗺️ Labirinto — Livello {level}</strong>{winner && <div style={{ background: '#14532d', border: '2px solid #22c55e', borderRadius: 6, padding: 10, marginTop: 8, fontSize: 16, fontWeight: 700, color: '#bbf7d0' }}>🏆 #{teamId(winner)} {winner} ha preso tutte e 4 le corone e VINCE il dungeon!</div>}
       </div>
       {/* Statistiche del mondo SOPRA quelle del tuo team, su righe separate:
           nella stessa riga flex si mescolavano e su schermo stretto l'ordine cambiava. */}

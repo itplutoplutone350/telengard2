@@ -8,7 +8,7 @@ export default function Page() {
   const [infoLog, setInfoLog] = useState<string[]>([]);
   const [focusTeam, setFocusTeam] = useState<{ team: string; nonce: number } | null>(null);
   const [extinctTeams, setExtinctTeams] = useState<{ team: string; cause: string }[]>([]);
-  const [teamStats, setTeamStats] = useState<{ team: string; id: number; icon: string; alive: number; dead: number }[]>([]);
+  const [teamStats, setTeamStats] = useState<{ team: string; id: number; icon: string; alive: number; dead: number; crowns: number }[]>([]);
 
   return (
     <div style={{ padding: 12, maxWidth: 1200, margin: '0 auto' }}>
@@ -28,7 +28,7 @@ export default function Page() {
                 <span style={{ fontSize: 10, color: '#f87171' }}>{t.dead || ''}</span>
                 <span style={{ display: 'block', width: 14, height: Math.max(0, t.dead * 6), background: '#dc2626' }} />
                 <span style={{ display: 'block', width: 14, height: Math.max(2, t.alive * 6), background: '#2563eb' }} />
-                <span style={{ fontSize: 10, color: '#93c5fd' }}>{t.alive}</span><span style={{ fontSize: 10, color: '#e5e7eb' }}>#{t.id} {t.icon}</span>
+                <span style={{ fontSize: 10, color: '#22c55e', fontWeight: 700 }}>{t.crowns ? `👑${t.crowns}` : ''}</span><span style={{ fontSize: 10, color: '#93c5fd' }}>{t.alive}</span><span style={{ fontSize: 10, color: '#e5e7eb' }}>#{t.id} {t.icon}</span>
               </button>
             ))}
           </div>
