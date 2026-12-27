@@ -1290,8 +1290,8 @@ export default function Maze({ onEvent, focusTeam, onExtinct, onReset, onTeamCli
     const byTeam = new Map<string, Monster[]>();
     for (const m of monsters) byTeam.set(m.team, [...(byTeam.get(m.team) ?? []), m]);
     const rows = Array.from(byTeam.entries())
-      .map(([team, members]) => ({ team, race: members[0].name, icon: members[0].icon, count: members.length }))
-      .sort((a, b) => (teamXpRef.current.get(a.team) ?? 0) - (teamXpRef.current.get(b.team) ?? 0) || a.count - b.count);
+      .map(([team, members]) => ({ team, race: members[0].name, icon: members[0].icon, count: members.length, power: members.length * 10 + teamLevel(team) * 15 + members[0].rank * 5 + (teamXpRef.current.get(team) ?? 0) / 50 }))
+      .sort((a, b) => a.power - b.power);
     // Un unico blocco: l'elenco arriva intero nella finestra informazioni,
     // senza 30+ messaggi separati che fanno saltare lo scroll riga per riga.
     say([
