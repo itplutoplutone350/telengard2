@@ -145,6 +145,7 @@ function playTone(freq: number, dur: number, type: OscillatorType = 'sine', gain
 }
 function bellTolls() { for (let i = 0; i < 3; i++) playTone(220, 1.2, 'sine', 0.25, i * 0.9); }
 function siren() { for (let i = 0; i < 6; i++) playTone(i % 2 ? 660 : 880, 0.35, 'square', 0.12, i * 0.35); }
+function trumpetFanfare() { [523, 659, 784, 1047].forEach((f, i) => playTone(f, 0.45, 'sawtooth', 0.18, i * 0.22)); playTone(1047, 0.9, 'sawtooth', 0.2, 0.9); }
 function battleNoise() { for (let i = 0; i < 8; i++) playTone(120 + Math.random() * 300, 0.12, 'sawtooth', 0.06, i * 0.1); }
 
 export default function Maze({ onEvent, focusTeam, onExtinct, onReset, onTeamClick, onTeamStats }: { onEvent?: (msg: string, channel?: 'info' | 'event') => void; focusTeam?: { team: string; nonce: number } | null; onExtinct?: (list: { team: string; cause: string }[]) => void; onReset?: () => void; onTeamClick?: (team: string) => void; onTeamStats?: (stats: { team: string; id: number; icon: string; alive: number; dead: number; crowns: number }[]) => void }) {
@@ -241,7 +242,7 @@ export default function Maze({ onEvent, focusTeam, onExtinct, onReset, onTeamCli
         c.owner = team;
         c.pos = { x: home.x + (crownsRef.current.indexOf(c) % 2), y: home.y + Math.floor(crownsRef.current.indexOf(c) / 2) };
         changed = true;
-        say(`👑 #${teamId(team)} [[${team}]] ha preso la ${c.name}! Ora è alla loro bandiera.`, 'event');
+        trumpetFanfare(); say(`📣👑 ANNUNCIO SPECIALE: #${teamId(team)} [[${team}]] ha preso la ${c.name}! Ora è alla loro bandiera.`, 'event');
         const owned = crownsRef.current.filter(x => x.owner === team).length;
         if (owned >= 4) { setWinner(team); say(`🏆 #${teamId(team)} [[${team}]] ha preso tutte e 4 le corone e VINCE il dungeon!`, 'event'); }
       }
