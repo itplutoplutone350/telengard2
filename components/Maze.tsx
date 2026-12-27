@@ -202,7 +202,7 @@ export default function Maze({ onEvent, focusTeam, onExtinct, onReset, onTeamCli
     const before = teamLevel(team);
     teamXpRef.current.set(team, (teamXpRef.current.get(team) ?? 0) + amount);
     const after = teamLevel(team);
-    return after > before ? `🏆 [[${team}]] raggiunge il livello team ${after} (${teamXpRef.current.get(team)} XP): +${after - 1} danni e +${after - 1} HP ai nuovi nati.` : null;
+    return after > before ? `🏆 #${teamId(team)} [[${team}]] raggiunge il livello team ${after} (${teamXpRef.current.get(team)} XP): +${after - 1} danni e +${after - 1} HP ai nuovi nati.` : null;
   };
   const chapterRef = useRef(1);
   const lastDominantRef = useRef<{ team: string; band: number } | null>(null);
@@ -233,7 +233,7 @@ export default function Maze({ onEvent, focusTeam, onExtinct, onReset, onTeamCli
     teamDeathsRef.current.set(victimTeam, (teamDeathsRef.current.get(victimTeam) ?? 0) + 1);
     lastKillerRef.current.set(victimTeam, killerTeam);
     if (survivors || extinctRef.current.some(e => e.team === victimTeam)) return;
-    const next = [...extinctRef.current, { team: victimTeam, cause: `sterminato da [[${killerTeam}]]` }];
+    const next = [...extinctRef.current, { team: victimTeam, cause: `sterminato da #${teamId(killerTeam)} [[${killerTeam}]]` }];
     extinctRef.current = next;
     setExtinctTeams(next);
     onExtinct?.(next);
@@ -263,7 +263,7 @@ export default function Maze({ onEvent, focusTeam, onExtinct, onReset, onTeamCli
       const home = playerHomeRef.current ?? player;
       setZoom(0.7);
       setPan({ x: home.x - player.x, y: home.y - player.y });
-      say(`🎯 Mappa focalizzata su 🧙 [[${PLAYER_TEAM}]]: siete ${companionsRef.current.length + 1} in tutto, tu compreso, intorno a (${player.x}, ${player.y}).`, 'info');
+      say(`🎯 Mappa focalizzata su 🧙 #${teamId(PLAYER_TEAM)} [[${PLAYER_TEAM}]]: siete ${companionsRef.current.length + 1} in tutto, tu compreso, intorno a (${player.x}, ${player.y}).`, 'info');
       return;
     }
     const member = monstersRef.current.find(m => m.team === focusTeam.team);
@@ -467,27 +467,27 @@ export default function Maze({ onEvent, focusTeam, onExtinct, onReset, onTeamCli
     // ripartono sulla tua casella, e cliccandoti rispondeva un compagno.
     if (x === player.x && y === player.y) {
       const stacked = companions.filter(cc => cc.pos.x === x && cc.pos.y === y).length;
-      say(`🧙 Sei tu, capo della [[${PLAYER_TEAM}]] · HP: ${hp} · Livello: ${charLevel} · Oro: ${gold}${stacked ? ` · Con te sulla casella: ${stacked} compagno/i` : ''}`, 'info');
+      say(`🧙 Sei tu, capo della #${teamId(PLAYER_TEAM)} [[${PLAYER_TEAM}]] · HP: ${hp} · Livello: ${charLevel} · Oro: ${gold}${stacked ? ` · Con te sulla casella: ${stacked} compagno/i` : ''}`, 'info');
       return;
     }
     const cs = companions.filter(cc => cc.pos.x === x && cc.pos.y === y);
     if (cs.length) {
       say(cs.length === 1
-        ? `🧙 Razza: Umani · Team: [[${PLAYER_TEAM}]] · HP: ${cs[0].hp} · Posizione (${x}, ${y})`
-        : `🧙 ${cs.length} compagni della [[${PLAYER_TEAM}]] sulla casella (${x}, ${y}) · HP: ${cs.map(cc => cc.hp).join(', ')}`, 'info');
+        ? `🧙 Razza: Umani · Team: #${teamId(PLAYER_TEAM)} [[${PLAYER_TEAM}]] · HP: ${cs[0].hp} · Posizione (${x}, ${y})`
+        : `🧙 ${cs.length} compagni della #${teamId(PLAYER_TEAM)} [[${PLAYER_TEAM}]] sulla casella (${x}, ${y}) · HP: ${cs.map(cc => cc.hp).join(', ')}`, 'info');
       return;
     }
     const ms = monsters.filter(mm => mm.pos.x === x && mm.pos.y === y);
     if (ms.length) {
       const m = ms[0];
-      say(`${m.icon} Razza: ${m.name} · Livello: ${m.mlevel} · Team: [[${m.team}]] · HP: ${m.hp}${m.undead ? ' · non morto' : ''}${ms.length > 1 ? ` · Altri ${ms.length - 1} sulla stessa casella` : ''}`, 'info');
+      say(`${m.icon} Razza: ${m.name} · Livello: ${m.mlevel} · Team: #${teamId(m.team)} [[${m.team}]] · HP: ${m.hp}${m.undead ? ' · non morto' : ''}${ms.length > 1 ? ` · Altri ${ms.length - 1} sulla stessa casella` : ''}`, 'info');
       return;
     }
     // Bandiera cliccabile: dice di quale team è la base e quanti sono.
     const base = monsters.find(mm => mm.home.x === x && mm.home.y === y);
     if (base) {
       const count = monsters.filter(mm => mm.team === base.team).length;
-      say(`🚩 Base di ${base.icon} [[${base.team}]] · ${count} individui · Centro base (${x}, ${y})`, 'info');
+      say(`🚩 Base di ${base.icon} #${teamId(base.team)} [[${base.team}]] · ${count} individui · Centro base (${x}, ${y})`, 'info');
     }
   };
 
@@ -807,7 +807,7 @@ export default function Maze({ onEvent, focusTeam, onExtinct, onReset, onTeamCli
               if (d > bestDist) { bestDist = d; refuge = cand; }
             }
             for (const m of alive) m.home = refuge;
-            events.push(`🏃 Il team [[${team}]] rischia la sconfitta e fugge verso una nuova zona!`);
+            events.push(`🏃 Il team #${teamId(team)} [[${team}]] rischia la sconfitta e fugge verso una nuova zona!`);
           }
         }
         for (const m of ms) {
@@ -822,8 +822,8 @@ export default function Maze({ onEvent, focusTeam, onExtinct, onReset, onTeamCli
             const significant = enemy.hp <= 0 || m.rank >= 12 || enemy.rank >= 12 || dmg >= 8;
             if (significant) {
               events.push(enemy.hp <= 0
-                ? `🏆 Combattimento significativo: ${m.icon} ${m.name} ([[${m.team}]]) uccide ${enemy.icon} ${enemy.name} ([[${enemy.team}]]) nella lotta per il territorio!`
-                : `⚔️ Combattimento significativo: ${m.icon} ${m.name} ([[${m.team}]]) colpisce ${enemy.icon} ${enemy.name} ([[${enemy.team}]]) per ${dmg}!`);
+                ? `🏆 Combattimento significativo: ${m.icon} ${m.name} (#${teamId(m.team)} [[${m.team}]]) uccide ${enemy.icon} ${enemy.name} (#${teamId(enemy.team)} [[${enemy.team}]]) nella lotta per il territorio!`
+                : `⚔️ Combattimento significativo: ${m.icon} ${m.name} (#${teamId(m.team)} [[${m.team}]]) colpisce ${enemy.icon} ${enemy.name} (#${teamId(enemy.team)} [[${enemy.team}]]) per ${dmg}!`);
             }
             continue;
           }
@@ -876,14 +876,14 @@ export default function Maze({ onEvent, focusTeam, onExtinct, onReset, onTeamCli
             const keyCollector = o.icon === '🗝️' ? ms.find(m => m.hp > 0 && m.pos.x === o.pos.x && m.pos.y === o.pos.y) : undefined;
             if (keyCollector) {
               keysRef.current.set(keyCollector.team, (keysRef.current.get(keyCollector.team) ?? 2) + 1);
-              events.push(`🗝️ [[${keyCollector.team}]] ha preso una chiave (ora ne ha ${keysRef.current.get(keyCollector.team)}): ogni suo individuo può aprire una porta, poi la chiave si consuma.`);
+              events.push(`🗝️ #${teamId(keyCollector.team)} [[${keyCollector.team}]] ha preso una chiave (ora ne ha ${keysRef.current.get(keyCollector.team)}): ogni suo individuo può aprire una porta, poi la chiave si consuma.`);
               continue;
             }
             const collector = o.value ? ms.find(m => m.hp > 0 && m.pos.x === o.pos.x && m.pos.y === o.pos.y) : undefined;
             if (collector && o.value) {
               wealthRef.current.set(collector.team, (wealthRef.current.get(collector.team) ?? 0) + o.value);
               { const up = awardTeamXp(collector.team, o.value); if (up) events.push(up); }
-              if (o.value >= 50) events.push(`💎 [[${collector.team}]] conquista una gemma da ${o.value} oro! Ricchezza del team: ${wealthRef.current.get(collector.team)}.`);
+              if (o.value >= 50) events.push(`💎 #${teamId(collector.team)} [[${collector.team}]] conquista una gemma da ${o.value} oro! Ricchezza del team: ${wealthRef.current.get(collector.team)}.`);
               // Nuova vena altrove: senza ricambio i 115 tesori finiscono e la corsa alla ricchezza si spegne.
               if (ms.filter(m => m.hp > 0).length <= 260) {
                 const pos = randomFloor([playerRef.current, exit, ...remaining.map(r => r.pos)]);
@@ -988,7 +988,7 @@ export default function Maze({ onEvent, focusTeam, onExtinct, onReset, onTeamCli
           if (extinct.length) {
             const known = new Set(extinctRef.current.map(e => e.team));
             const next = [...extinctRef.current, ...extinct.filter(team => !known.has(team))
-              .map(team => ({ team, cause: lastKillerRef.current.get(team) ? `sterminato da [[${lastKillerRef.current.get(team)}]]` : 'sterminato nei combattimenti per il territorio' }))];
+              .map(team => ({ team, cause: lastKillerRef.current.get(team) ? `sterminato da #${teamId(lastKillerRef.current.get(team)!)} [[${lastKillerRef.current.get(team)}]]` : 'sterminato nei combattimenti per il territorio' }))];
             if (next.length !== extinctRef.current.length) {
               extinctRef.current = next;
               setExtinctTeams(next);
@@ -1000,15 +1000,15 @@ export default function Maze({ onEvent, focusTeam, onExtinct, onReset, onTeamCli
           const struggling = standings.filter(s => s.count <= 2 || s.avgHp < 5).slice(-2);
           const lines: string[] = [];
           lines.push(`📜 Cronaca del dungeon — Era ${eraRef.current}. Nel labirinto vivono ${ms.length} mostri in ${standings.length} team, e le zone colorate raccontano chi comanda.`);
-          lines.push(`A prevalere sono ${top.icon} [[${top.team}]] (ricchezza conquistata: ${wealthRef.current.get(top.team) ?? 0} oro): ${top.count} ${top.race} tengono la zona più forte del dungeon${second ? `, seguiti da ${second.icon} [[${second.team}]] (${second.count} individui)` : ''}. Chi attraversa i loro territori lo fa a proprio rischio.`);
-          if (rising) lines.push(`In ascesa ${rising.icon} [[${rising.team}]]: nascite e vittorie ne hanno accresciuto la forza, e gli esploratori spingono i confini sempre più lontano dalla base.`);
-          if (falling) lines.push(`In declino ${falling.icon} [[${falling.team}]]: le perdite si fanno sentire e la zona si restringe; se i nemici premono ancora, potrebbe essere costretto a fuggire.`);
-          if (struggling.length) lines.push(`In difficoltà ${struggling.map(s => `${s.icon} [[${s.team}]] (${s.count} rimasti)`).join(' e ')}: pochi, feriti, aggrappati alla loro zona.`);
+          lines.push(`A prevalere sono ${top.icon} #${teamId(top.team)} [[${top.team}]] (ricchezza conquistata: ${wealthRef.current.get(top.team) ?? 0} oro): ${top.count} ${top.race} tengono la zona più forte del dungeon${second ? `, seguiti da ${second.icon} #${teamId(second.team)} [[${second.team}]] (${second.count} individui)` : ''}. Chi attraversa i loro territori lo fa a proprio rischio.`);
+          if (rising) lines.push(`In ascesa ${rising.icon} #${teamId(rising.team)} [[${rising.team}]]: nascite e vittorie ne hanno accresciuto la forza, e gli esploratori spingono i confini sempre più lontano dalla base.`);
+          if (falling) lines.push(`In declino ${falling.icon} #${teamId(falling.team)} [[${falling.team}]]: le perdite si fanno sentire e la zona si restringe; se i nemici premono ancora, potrebbe essere costretto a fuggire.`);
+          if (struggling.length) lines.push(`In difficoltà ${struggling.map(s => `${s.icon} #${teamId(s.team)} [[${s.team}]] (${s.count} rimasti)`).join(' e ')}: pochi, feriti, aggrappati alla loro zona.`);
           if (extinct.length) lines.push(`☠️ Scomparsi dalla storia: ${extinct.join('; ')}. Le loro zone, ormai senza padroni, saranno contese dai vicini.`);
           const party = companionsRef.current.length + 1;
           lines.push(party > 1
-            ? `E poi ci siete voi: 🧙 [[${PLAYER_TEAM}]] conta ${party} individui, capo compreso, in marcia tra le zone contese.`
-            : `E poi ci sei tu, solo: 🧙 [[${PLAYER_TEAM}]] è ridotta al suo capo, in cerca di compagni.`);
+            ? `E poi ci siete voi: 🧙 #${teamId(PLAYER_TEAM)} [[${PLAYER_TEAM}]] conta ${party} individui, capo compreso, in marcia tra le zone contese.`
+            : `E poi ci sei tu, solo: 🧙 #${teamId(PLAYER_TEAM)} [[${PLAYER_TEAM}]] è ridotta al suo capo, in cerca di compagni.`);
           if (!rising && !falling && !extinct.length) lines.push('È una tregua armata: ogni team presidia la sua zona, gli esploratori si osservano ai confini e nessuno osa ancora la guerra aperta.');
           say(lines.join('\n'));
           const totalPower = standings.reduce((s, x) => s + x.power, 0) || 1;
@@ -1020,7 +1020,7 @@ export default function Maze({ onEvent, focusTeam, onExtinct, onReset, onTeamCli
           if (share > 0.08 && (!lastDominantRef.current || lastDominantRef.current.team !== top.team || band > lastDominantRef.current.band)) {
             chapterRef.current += 1;
             lastDominantRef.current = { team: top.team, band };
-            const chapter = `Capitolo ${chapterRef.current} — ${top.icon} [[${top.team}]] domina il dungeon con ${top.count} ${top.race} (${Math.round(share * 100)}% della forza totale, livello team ${teamLevel(top.team)}): le altre razze si ritirano nelle loro zone. La Corona sembra più lontana, ma ogni impero crea i suoi nemici.`;
+            const chapter = `Capitolo ${chapterRef.current} — ${top.icon} #${teamId(top.team)} [[${top.team}]] domina il dungeon con ${top.count} ${top.race} (${Math.round(share * 100)}% della forza totale, livello team ${teamLevel(top.team)}): le altre razze si ritirano nelle loro zone. La Corona sembra più lontana, ma ogni impero crea i suoi nemici.`;
             setStory(prev => [...prev.slice(-19), chapter]);
           } else if (share <= 0.06) {
             lastDominantRef.current = null; // dominanza finita: se torna, sarà un nuovo capitolo
@@ -1047,7 +1047,7 @@ export default function Maze({ onEvent, focusTeam, onExtinct, onReset, onTeamCli
             if (enemy) {
               const dmg = Math.max(1, Math.floor(Math.random() * 8) + 1);
               enemy.hp -= dmg;
-              say(`⚔️ Combatti automaticamente ${enemy.icon} ${enemy.name} ([[${enemy.team}]]): infliggi ${dmg} danni.`, 'info', true);
+              say(`⚔️ Combatti automaticamente ${enemy.icon} ${enemy.name} (#${teamId(enemy.team)} [[${enemy.team}]]): infliggi ${dmg} danni.`, 'info', true);
               if (enemy.hp <= 0) { recordKill(enemy.team, PLAYER_TEAM, ms.some(o => o !== enemy && o.team === enemy.team && o.hp > 0)); partyKilled = true; say(`🛡️ Hai ucciso ${enemy.icon} ${enemy.name}!`, 'info', true); const up = awardTeamXp(PLAYER_TEAM, enemy.mlevel * enemy.rank * 10); if (up) say(up, 'info', true); }
             }
           }
@@ -1057,8 +1057,8 @@ export default function Maze({ onEvent, focusTeam, onExtinct, onReset, onTeamCli
               const dmg = 2 + Math.floor(Math.random() * 5);
               enemy.hp -= dmg;
               c.hp -= Math.max(0, Math.floor(Math.random() * 3));
-              say(`⚔️ Un compagno della [[${PLAYER_TEAM}]] combatte ${enemy.icon} ${enemy.name} ([[${enemy.team}]]): infligge ${dmg} danni.`, 'info', true);
-              if (enemy.hp <= 0) { recordKill(enemy.team, PLAYER_TEAM, ms.some(o => o !== enemy && o.team === enemy.team && o.hp > 0)); partyKilled = true; say(`🛡️ Un compagno della [[${PLAYER_TEAM}]] uccide ${enemy.icon} ${enemy.name}!`, 'info', true); const up = awardTeamXp(PLAYER_TEAM, enemy.mlevel * enemy.rank * 10); if (up) say(up, 'info', true); }
+              say(`⚔️ Un compagno della #${teamId(PLAYER_TEAM)} [[${PLAYER_TEAM}]] combatte ${enemy.icon} ${enemy.name} (#${teamId(enemy.team)} [[${enemy.team}]]): infligge ${dmg} danni.`, 'info', true);
+              if (enemy.hp <= 0) { recordKill(enemy.team, PLAYER_TEAM, ms.some(o => o !== enemy && o.team === enemy.team && o.hp > 0)); partyKilled = true; say(`🛡️ Un compagno della #${teamId(PLAYER_TEAM)} [[${PLAYER_TEAM}]] uccide ${enemy.icon} ${enemy.name}!`, 'info', true); const up = awardTeamXp(PLAYER_TEAM, enemy.mlevel * enemy.rank * 10); if (up) say(up, 'info', true); }
             }
           }
           if (partyKilled) {
@@ -1155,12 +1155,12 @@ export default function Maze({ onEvent, focusTeam, onExtinct, onReset, onTeamCli
                 goldRef.current += treasure.value;
                 setGold(g => g + treasure.value!);
                 { const up = awardTeamXp(PLAYER_TEAM, treasure.value); if (up) say(up, 'info', true); }
-                if (treasure.value >= 50) say(`💎 Un compagno della [[${PLAYER_TEAM}]] conquista una gemma da ${treasure.value} oro!`, 'info', true);
+                if (treasure.value >= 50) say(`💎 Un compagno della #${teamId(PLAYER_TEAM)} [[${PLAYER_TEAM}]] conquista una gemma da ${treasure.value} oro!`, 'info', true);
               }
             });
           }
           const fallen = next.filter(c => c.hp <= 0);
-          if (fallen.length) { setBirthsDeaths(bd => ({ ...bd, deaths: bd.deaths + fallen.length })); say(`💀 ${fallen.length} compagno/i della [[${PLAYER_TEAM}]] è caduto in battaglia.`, 'info', true); }
+          if (fallen.length) { setBirthsDeaths(bd => ({ ...bd, deaths: bd.deaths + fallen.length })); say(`💀 ${fallen.length} compagno/i della #${teamId(PLAYER_TEAM)} [[${PLAYER_TEAM}]] è caduto in battaglia.`, 'info', true); }
           next = next.filter(c => c.hp > 0);
           // Riproduzione come gli altri team: ogni 5 turni, se almeno 2 compagni
           // presidiano la zona intorno a te, nasce un nuovo individuo.
@@ -1187,7 +1187,7 @@ export default function Maze({ onEvent, focusTeam, onExtinct, onReset, onTeamCli
               if (newborns > 0) say(`🐣 La Compagnia si riproduce: ${newborns} nuovo/i compagno/i, ora siete ${next.length + 1} in tutto.`, 'info', true);
             } else if (next.length === 0) {
               next.push({ pos: playerRef.current, hp: 14, icon: '🧙' });
-              say(`👥 Un avventuriero solitario si unisce alla [[${PLAYER_TEAM}]].`, 'info', true);
+              say(`👥 Un avventuriero solitario si unisce alla #${teamId(PLAYER_TEAM)} [[${PLAYER_TEAM}]].`, 'info', true);
             }
           }
           updateCompanions(next);
@@ -1307,8 +1307,8 @@ export default function Maze({ onEvent, focusTeam, onExtinct, onReset, onTeamCli
     // senza 30+ messaggi separati che fanno saltare lo scroll riga per riga.
     say([
       `📋 Team nel labirinto (${rows.length + 1} team, ${monsters.length} mostri + la tua Compagnia) — aggiornato ora, premi di nuovo Elenco per rinfrescare:`,
-      ...rows.map(r => `#${teamId(r.team)} ${r.icon} [[${r.team}]] — razza ${r.race}, ${r.count} individui · livello team ${teamLevel(r.team)} (${teamXpRef.current.get(r.team) ?? 0} XP)`),
-      `#${teamId(PLAYER_TEAM)} 🧙 [[${PLAYER_TEAM}]] — razza Umani, ${companions.length + 1} individui (tu sei il capo) · livello team ${teamLevel(PLAYER_TEAM)} (${teamXpRef.current.get(PLAYER_TEAM) ?? 0} XP)`, 
+      ...rows.map(r => `${r.icon} #${teamId(r.team)} [[${r.team}]] — razza ${r.race}, ${r.count} individui · livello team ${teamLevel(r.team)} (${teamXpRef.current.get(r.team) ?? 0} XP)`),
+      `🧙 #${teamId(PLAYER_TEAM)} [[${PLAYER_TEAM}]] — razza Umani, ${companions.length + 1} individui (tu sei il capo) · livello team ${teamLevel(PLAYER_TEAM)} (${teamXpRef.current.get(PLAYER_TEAM) ?? 0} XP)`, 
     ].join('\n'), 'info');
   }, [monsters, companions]);
 
