@@ -1011,8 +1011,7 @@ export default function Maze({ onEvent, focusTeam, onExtinct, onReset, onTeamCli
         monstersRef.current = ms;
         setMonsters([...ms]); // nuova copia: statistiche sempre aggiornate
         if (false && births.length) events.push(`🐣 Riproduzione: ${births.length} team generano nuovi membri (${births.slice(0, 4).join('; ')}${births.length > 4 ? '; …' : ''}).`);
-        for (const e of events.slice(0, 5)) say(e);
-        if (events.length > 6) say(`…e altri ${events.length - 5} eventi nel labirinto.`);
+        for (const e of events) say(e, 'event', true);
 
         // 📜 Cronaca storica: ogni 6 turni (30 secondi) il racconto del mondo
         if (turn % 6 === 0 && ms.length) {
@@ -1070,7 +1069,7 @@ export default function Maze({ onEvent, focusTeam, onExtinct, onReset, onTeamCli
           if (share > 0.08 && (!lastDominantRef.current || lastDominantRef.current.team !== top.team || band > lastDominantRef.current.band)) {
             chapterRef.current += 1;
             lastDominantRef.current = { team: top.team, band };
-            const chapter = `Capitolo ${chapterRef.current} — ${top.icon} #${teamId(top.team)} [[${top.team}]] domina il dungeon con ${top.count} ${top.race} (${Math.round(share * 100)}% della forza totale, livello team ${teamLevel(top.team)}): le altre razze si ritirano nelle loro zone. ${(() => { const owners = crownsRef.current.filter(c => c.owner); if (!owners.length) return 'Le quattro corone attendono ancora chi le raccolga.'; const counts = new Map<string, number>(); for (const c of owners) counts.set(c.owner!, (counts.get(c.owner!) ?? 0) + 1); const best = Array.from(counts.entries()).sort((a, b) => b[1] - a[1])[0]; return `A guidare la corsa alle corone è #${teamId(best[0])} [[${best[0]}]] con ${best[1]} corona/e su 4.`; })()} Ogni impero crea i suoi nemici.`;
+            const chapter = `Capitolo ${chapterRef.current} — ${top.icon} #${teamId(top.team)} [[${top.team}]] domina il dungeon con ${top.count} ${top.race} (${Math.round(share * 100)}% della forza totale, livello team ${teamLevel(top.team)}): le altre razze si ritirano nelle loro zone. ${(() => { const owners = crownsRef.current.filter(c => c.owner); if (!owners.length) return 'Le quattro corone attendono ancora chi le raccolga.'; const counts = new Map<string, number>(); for (const c of owners) counts.set(c.owner!, (counts.get(c.owner!) ?? 0) + 1); const best = Array.from(counts.entries()).sort((a, b) => b[1] - a[1])[0]; return `A guidare la corsa alle corone è #${teamId(best[0])} [[${best[0]}]] con ${best[1]} ${best[1] === 1 ? 'corona' : 'corone'} su 4.`; })()} Ogni impero crea i suoi nemici.`;
             setStory(prev => [...prev.slice(-19), chapter]);
           } else if (share <= 0.06) {
             lastDominantRef.current = null; // dominanza finita: se torna, sarà un nuovo capitolo
@@ -1231,7 +1230,7 @@ export default function Maze({ onEvent, focusTeam, onExtinct, onReset, onTeamCli
               const paidBirths = overcrowded ? newborns : Math.max(0, newborns - 1);
               if (paidBirths > 0) { goldRef.current -= paidBirths * 80; setGold(g => Math.max(0, g - paidBirths * 80)); }
               if (newborns > 0) setBirthsDeaths(bd => ({ ...bd, births: bd.births + newborns }));
-              if (newborns > 0) say(`🐣 La Compagnia si riproduce: ${newborns} nuovo/i compagno/i, ora siete ${next.length + 1} in tutto.`, 'info', true);
+              if (newborns > 0) say(`🐣 La Compagnia si riproduce: ${newborns} ${newborns === 1 ? 'nuovo compagno' : 'nuovi compagni'}, ora siete ${next.length + 1} in tutto.`, 'info', true);
             } else if (next.length === 0) {
               next.push({ pos: playerRef.current, hp: 14, icon: '🧙' });
               say(`👥 Un avventuriero solitario si unisce alla #${teamId(PLAYER_TEAM)} [[${PLAYER_TEAM}]].`, 'info', true);
