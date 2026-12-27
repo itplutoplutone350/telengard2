@@ -65,7 +65,7 @@ export default function Console({ log, interpreterRef, title, showInput = true, 
       <div ref={logRef} onScroll={onScroll} style={{ height: `calc(${rows} * 1.45em)`, overflowY: 'auto', overflowX: 'hidden', whiteSpace: 'pre-wrap', fontSize: 13, lineHeight: 1.45, paddingRight: 6 }}>
         {log.map((l, i) => {
           const isMonsterAction = /\bAPPEARS!|\bHITS YOU FOR\b|\bIS SLAIN!/.test(l);
-          const isCrown = l.includes('👑');
+          const isCrown = l.includes('ANNUNCIO SPECIALE') || l.includes('VINCE');
           const parts = l.split(/\[\[([^\]]+)\]\]/g);
           return (
             <div key={i} style={{ marginBottom: 2, color: isCrown ? '#4ade80' : isMonsterAction ? '#ffffff' : undefined, fontWeight: isCrown || isMonsterAction ? 700 : undefined, animation: isCrown ? 'crownBlink 1s step-start infinite' : undefined }}>

@@ -463,7 +463,7 @@ export default function Maze({ onEvent, focusTeam, onExtinct, onReset, onTeamCli
         ctx.beginPath(); ctx.arc(px, py, CELL / 2 - 1, 0, Math.PI * 2); ctx.stroke();
       }
     }
-    if (blink) drawIcon('🧙', player.x, player.y);
+    if (blink && hp > 0) drawIcon('🧙', player.x, player.y);
     { const px = (player.x - camX) * CELL + CELL / 2, py = (player.y - camY) * CELL + CELL / 2;
       ctx.strokeStyle = '#fbbf24'; ctx.lineWidth = 2;
       ctx.beginPath(); ctx.arc(px, py, CELL / 2 - 1, 0, Math.PI * 2); ctx.stroke(); }
@@ -1260,6 +1260,7 @@ export default function Maze({ onEvent, focusTeam, onExtinct, onReset, onTeamCli
   }, [player]);
 
   const move = useCallback((dx: number, dy: number) => {
+    if (hp <= 0) { setMessage('💀 Sei morto: puoi solo guardare il mondo o premere 🎲 Nuovo labirinto.'); return; }
     const next = { x: player.x + dx, y: player.y + dy };
     if (!isFloor(next.x, next.y)) { say('🧱 Un muro blocca il passaggio.'); return; }
     if (doors.has(`${next.x},${next.y}`) && !openedDoorsRef.current.has(`${next.x},${next.y}`)) {
