@@ -640,6 +640,8 @@ export default function Maze({ onEvent, focusTeam, onExtinct, onReset }: { onEve
   useEffect(() => { const unlock = () => audioCtx(); window.addEventListener('pointerdown', unlock); window.addEventListener('keydown', unlock); return () => { window.removeEventListener('pointerdown', unlock); window.removeEventListener('keydown', unlock); }; }, []);
   const monstersRef = useRef<Monster[]>([]);
   const restoredRef = useRef(false);
+  const lastActionRef = useRef(Date.now());
+  useEffect(() => { const touch = () => { lastActionRef.current = Date.now(); }; window.addEventListener('pointerdown', touch); window.addEventListener('keydown', touch); return () => { window.removeEventListener('pointerdown', touch); window.removeEventListener('keydown', touch); }; }, []);
   // Salvataggio automatico: su mobile Chrome la scheda può essere ricaricata
   // in background; senza salvataggio la partita ripartiva da capo.
   useEffect(() => {
@@ -698,6 +700,7 @@ export default function Maze({ onEvent, focusTeam, onExtinct, onReset }: { onEve
   useEffect(() => {
     const id = setInterval(() => {
       if (document.hidden) return; // standby: mondo in pausa se la finestra non è vista
+      if (Date.now() - lastActionRef.current > 120000) return; // pausa dopo 2 minuti senza azioni
       worldTurnRef.current += 1;
       const turn = worldTurnRef.current;
       // Porte aperte con chiave: dopo 5 turni si richiudono
