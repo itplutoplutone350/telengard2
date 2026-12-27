@@ -84,8 +84,8 @@ export default function Console({ log, interpreterRef, title, showInput = true, 
       )}
 
       {showInput && <form onSubmit={onSubmit} style={{ display: 'flex', gap: 8, marginTop: 8 }}>
-        <input ref={inputRef} placeholder="Type input here and press Enter" style={{ flex: 1, padding: 8, borderRadius: 6, border: '1px solid #333', background:'#0b0b0b', color:'#d9f99d' }} />
-        <button type="submit" style={{ padding: '8px 12px', borderRadius:6, background:'#10b981', color:'#000', fontWeight:600 }}>Send</button>
+        <input ref={inputRef} placeholder="Scrivi qui e premi Invio" style={{ flex: 1, padding: 8, borderRadius: 6, border: '1px solid #333', background:'#0b0b0b', color:'#d9f99d' }} />
+        <button type="submit" style={{ padding: '8px 12px', borderRadius:6, background:'#10b981', color:'#000', fontWeight:600 }}>Invia</button>
       </form>}
     </div>
   );
