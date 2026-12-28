@@ -474,14 +474,20 @@ export default function Maze({ onEvent, focusTeam, onExtinct, onReset, onTeamCli
     {
       const homes = new Map<string, Pos>();
       for (const m of monsters) if (!homes.has(m.team)) homes.set(m.team, m.home);
-      ctx.font = '10px serif';
-      const drawFlag = (x: number, y: number) => {
+      const drawFlag = (x: number, y: number, team: string) => {
         if (x < camX || x >= camX + VIEW_W || y < camY || y >= camY + VIEW_H) return;
-        ctx.fillText('🚩', (x - camX) * CELL + CELL - 5, (y - camY) * CELL + 6);
+        const px = (x - camX) * CELL, py = (y - camY) * CELL;
+        // Bandiera disegnata: asta bianca e vessillo col colore del team
+        // (stessa tinta della zona), così ogni team ha la sua bandiera.
+        const hue = teamColors(team).wall.match(/hsl\((\d+(?:\.\d+)?)/)?.[1] ?? '0';
+        ctx.strokeStyle = '#f8fafc'; ctx.lineWidth = 1.5;
+        ctx.beginPath(); ctx.moveTo(px + 3, py + 2); ctx.lineTo(px + 3, py + CELL - 2); ctx.stroke();
+        ctx.fillStyle = `hsl(${hue}, 85%, 55%)`;
+        ctx.beginPath(); ctx.moveTo(px + 3, py + 2); ctx.lineTo(px + CELL - 2, py + 5); ctx.lineTo(px + 3, py + 8); ctx.closePath(); ctx.fill();
+        ctx.strokeStyle = 'rgba(0,0,0,0.6)'; ctx.lineWidth = 0.75; ctx.stroke();
       };
-      for (const home of Array.from(homes.values())) drawFlag(home.x, home.y);
-      drawFlag(playerHomeRef.current?.x ?? player.x, playerHomeRef.current?.y ?? player.y);
-      ctx.font = '14px serif';
+      for (const [team, home] of Array.from(homes.entries())) drawFlag(home.x, home.y, team);
+      drawFlag(playerHomeRef.current?.x ?? player.x, playerHomeRef.current?.y ?? player.y, PLAYER_TEAM);
     }
     for (const c of crowns.filter(c => c.owner)) {
       if (c.pos.x < camX || c.pos.x >= camX + VIEW_W || c.pos.y < camY || c.pos.y >= camY + VIEW_H) continue;
