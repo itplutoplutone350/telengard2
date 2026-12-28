@@ -480,10 +480,10 @@ export default function Maze({ onEvent, focusTeam, onExtinct, onReset, onTeamCli
         // Bandiera disegnata: asta bianca e vessillo col colore del team
         // (stessa tinta della zona), così ogni team ha la sua bandiera.
         const hue = teamColors(team).wall.match(/hsl\((\d+(?:\.\d+)?)/)?.[1] ?? '0';
-        ctx.strokeStyle = '#f8fafc'; ctx.lineWidth = 1.5;
-        ctx.beginPath(); ctx.moveTo(px + 3, py + 2); ctx.lineTo(px + 3, py + CELL - 2); ctx.stroke();
+        ctx.strokeStyle = '#f8fafc'; ctx.lineWidth = 2;
+        ctx.beginPath(); ctx.moveTo(px + 2, py + 1); ctx.lineTo(px + 2, py + CELL - 1); ctx.stroke();
         ctx.fillStyle = `hsl(${hue}, 85%, 55%)`;
-        ctx.beginPath(); ctx.moveTo(px + 3, py + 2); ctx.lineTo(px + CELL - 2, py + 5); ctx.lineTo(px + 3, py + 8); ctx.closePath(); ctx.fill();
+        ctx.beginPath(); ctx.moveTo(px + 2, py + 1); ctx.lineTo(px + CELL - 1, py + CELL / 2 - 1); ctx.lineTo(px + 2, py + CELL - 3); ctx.closePath(); ctx.fill();
         ctx.strokeStyle = 'rgba(0,0,0,0.6)'; ctx.lineWidth = 0.75; ctx.stroke();
       };
       for (const [team, home] of Array.from(homes.entries())) drawFlag(home.x, home.y, team);
