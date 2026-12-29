@@ -871,7 +871,7 @@ export default function Maze({ onEvent, focusTeam, onExtinct, onReset, onTeamCli
           if (enemy && !fleeing.has(m.team)) {
             const dmg = telengardMonsterDamage(m.rank, m.mlevel).damage + (teamLevel(m.team) - 1);
             enemy.hp -= dmg;
-            if (enemy.hp <= 0) { recordKill(enemy.team, m.team, ms.some(o => o !== enemy && o.team === enemy.team && o.hp > 0)); const up = awardTeamXp(m.team, enemy.mlevel * enemy.rank * 10); if (up) events.push(up); }
+            if (enemy.hp <= 0) { recordKill(enemy.team, m.team, ms.some(o => o !== enemy && o.team === enemy.team && o.hp > 0)); const up = awardTeamXp(m.team, enemy.mlevel * enemy.rank * 2); if (up) events.push(up); }
             const significant = enemy.hp <= 0 || m.rank >= 12 || enemy.rank >= 12 || dmg >= 8;
             if (significant) {
               events.push(enemy.hp <= 0
@@ -932,13 +932,12 @@ export default function Maze({ onEvent, focusTeam, onExtinct, onReset, onTeamCli
             const keyCollector = o.icon === '🗝️' ? ms.find(m => m.hp > 0 && m.pos.x === o.pos.x && m.pos.y === o.pos.y) : undefined;
             if (keyCollector) {
               keysRef.current.set(keyCollector.team, (keysRef.current.get(keyCollector.team) ?? 2) + 1);
-              events.push(`🗝️ #${teamId(keyCollector.team)} [[${keyCollector.team}]] ha preso una chiave (ora ne ha ${keysRef.current.get(keyCollector.team)}): ogni suo individuo può aprire una porta, poi la chiave si consuma.`);
-              continue;
+                            continue;
             }
             const collector = o.value ? ms.find(m => m.hp > 0 && m.pos.x === o.pos.x && m.pos.y === o.pos.y) : undefined;
             if (collector && o.value) {
               wealthRef.current.set(collector.team, (wealthRef.current.get(collector.team) ?? 0) + o.value);
-              { const up = awardTeamXp(collector.team, o.value); if (up) events.push(up); }
+              { const up = awardTeamXp(collector.team, Math.round(o.value / 5)); if (up) events.push(up); }
               if (o.value >= 50) events.push(`💎 #${teamId(collector.team)} [[${collector.team}]] conquista una gemma da ${o.value} oro! Ricchezza del team: ${wealthRef.current.get(collector.team)}.`);
               // Nuova vena altrove: senza ricambio i 115 tesori finiscono e la corsa alla ricchezza si spegne.
               if (ms.filter(m => m.hp > 0).length <= 260) {
@@ -1103,7 +1102,7 @@ export default function Maze({ onEvent, focusTeam, onExtinct, onReset, onTeamCli
               const dmg = Math.max(1, Math.floor(Math.random() * 8) + 1);
               enemy.hp -= dmg;
               say(`⚔️ Combatti automaticamente ${enemy.icon} ${enemy.name} (#${teamId(enemy.team)} [[${enemy.team}]]): infliggi ${dmg} danni.`, 'info', true);
-              if (enemy.hp <= 0) { recordKill(enemy.team, PLAYER_TEAM, ms.some(o => o !== enemy && o.team === enemy.team && o.hp > 0)); partyKilled = true; say(`🛡️ Hai ucciso ${enemy.icon} ${enemy.name}!`, 'info', true); const up = awardTeamXp(PLAYER_TEAM, enemy.mlevel * enemy.rank * 10); if (up) say(up, 'info', true); }
+              if (enemy.hp <= 0) { recordKill(enemy.team, PLAYER_TEAM, ms.some(o => o !== enemy && o.team === enemy.team && o.hp > 0)); partyKilled = true; say(`🛡️ Hai ucciso ${enemy.icon} ${enemy.name}!`, 'info', true); const up = awardTeamXp(PLAYER_TEAM, enemy.mlevel * enemy.rank * 2); if (up) say(up, 'info', true); }
             }
           }
           for (const c of next) {
@@ -1113,7 +1112,7 @@ export default function Maze({ onEvent, focusTeam, onExtinct, onReset, onTeamCli
               enemy.hp -= dmg;
               c.hp -= Math.max(0, Math.floor(Math.random() * 3));
               say(`⚔️ Un compagno della #${teamId(PLAYER_TEAM)} [[${PLAYER_TEAM}]] combatte ${enemy.icon} ${enemy.name} (#${teamId(enemy.team)} [[${enemy.team}]]): infligge ${dmg} danni.`, 'info', true);
-              if (enemy.hp <= 0) { recordKill(enemy.team, PLAYER_TEAM, ms.some(o => o !== enemy && o.team === enemy.team && o.hp > 0)); partyKilled = true; say(`🛡️ Un compagno della #${teamId(PLAYER_TEAM)} [[${PLAYER_TEAM}]] uccide ${enemy.icon} ${enemy.name}!`, 'info', true); const up = awardTeamXp(PLAYER_TEAM, enemy.mlevel * enemy.rank * 10); if (up) say(up, 'info', true); }
+              if (enemy.hp <= 0) { recordKill(enemy.team, PLAYER_TEAM, ms.some(o => o !== enemy && o.team === enemy.team && o.hp > 0)); partyKilled = true; say(`🛡️ Un compagno della #${teamId(PLAYER_TEAM)} [[${PLAYER_TEAM}]] uccide ${enemy.icon} ${enemy.name}!`, 'info', true); const up = awardTeamXp(PLAYER_TEAM, enemy.mlevel * enemy.rank * 2); if (up) say(up, 'info', true); }
             }
           }
           if (partyKilled) {
@@ -1206,7 +1205,7 @@ export default function Maze({ onEvent, focusTeam, onExtinct, onReset, onTeamCli
                 setObjects(objectsRef.current);
                 goldRef.current += treasure.value;
                 setGold(g => g + treasure.value!);
-                { const up = awardTeamXp(PLAYER_TEAM, treasure.value); if (up) say(up, 'info', true); }
+                { const up = awardTeamXp(PLAYER_TEAM, Math.round(treasure.value / 5)); if (up) say(up, 'info', true); }
                 if (treasure.value >= 50) say(`💎 Un compagno della #${teamId(PLAYER_TEAM)} [[${PLAYER_TEAM}]] conquista una gemma da ${treasure.value} oro!`, 'info', true);
               }
             });
@@ -1325,7 +1324,7 @@ export default function Maze({ onEvent, focusTeam, onExtinct, onReset, onTeamCli
         objectsRef.current = [...objectsRef.current, { pos, icon: object.icon, value: object.icon === '💎' ? 50 + Math.floor(Math.random() * 100) : 10 + Math.floor(Math.random() * 40) }];
       }
       setObjects(objectsRef.current);
-      if (object.icon === '💰' || object.icon === '💎') { const g = object.value ?? 30; setGold(v => v + g); goldRef.current += g; say(`${object.icon} Tesoro conquistato: +${g} oro! La ricchezza fa crescere la Compagnia.`, 'info'); const up = awardTeamXp(PLAYER_TEAM, g); if (up) say(up, 'info'); }
+      if (object.icon === '💰' || object.icon === '💎') { const g = object.value ?? 30; setGold(v => v + g); goldRef.current += g; say(`${object.icon} Tesoro conquistato: +${g} oro! La ricchezza fa crescere la Compagnia.`, 'info'); const up = awardTeamXp(PLAYER_TEAM, Math.round(g / 5)); if (up) say(up, 'info'); }
       else if (object.icon === '🗝️') { keysRef.current.set(PLAYER_TEAM, (keysRef.current.get(PLAYER_TEAM) ?? 2) + 1); setPlayerKeys(keysRef.current.get(PLAYER_TEAM) ?? 2); say(`🗝️ Chiave presa (ora ne avete ${keysRef.current.get(PLAYER_TEAM)})! Ogni individuo della Compagnia può aprire una porta, poi la chiave si consuma.`, 'info'); }
       else if (object.icon === '🧪') { setPotions(p => p + 1); say('🧪 Pozione raccolta! Usala con Pozione (E).'); }
       else say(`${object.icon} Oggetto raccolto!`);
