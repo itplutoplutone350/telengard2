@@ -1,0 +1,138 @@
+<!DOCTYPE html>
+<html lang="it">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>🏰 Telengard — Istruzioni di gioco</title>
+<style>
+  * { box-sizing: border-box; }
+  body {
+    margin: 0; padding: 20px 16px 40px;
+    background: #111827; color: #e5e7eb;
+    font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+    line-height: 1.55; font-size: 17px;
+  }
+  main { max-width: 760px; margin: 0 auto; }
+  h1 { font-size: 1.9rem; margin: 0 0 4px; text-align: center; }
+  .versione { text-align: center; color: #9ca3af; margin: 0 0 24px; font-size: 0.95rem; }
+  h2 { font-size: 1.25rem; margin: 28px 0 8px; color: #fbbf24; }
+  p { margin: 8px 0; }
+  ul { margin: 8px 0; padding-left: 22px; }
+  li { margin: 6px 0; }
+  .box {
+    background: #1f2937; border: 1px solid #374151; border-radius: 12px;
+    padding: 14px 16px; margin: 14px 0;
+  }
+  .corone { text-align: center; font-size: 1.15rem; }
+  .rossa { color: #f87171; font-weight: bold; }
+  .blu { color: #60a5fa; font-weight: bold; }
+  .verde { color: #4ade80; font-weight: bold; }
+  .viola { color: #c084fc; font-weight: bold; }
+  .nota { color: #9ca3af; font-size: 0.95rem; }
+  a { color: #60a5fa; }
+  footer { text-align: center; color: #9ca3af; margin-top: 36px; font-size: 0.9rem; }
+</style>
+</head>
+<body>
+<main>
+  <h1>🏰 Telengard</h1>
+  <p class="versione">Istruzioni di gioco — Versione 1.1 — 29 dicembre 2026</p>
+
+  <div class="box corone">
+    👑 <span class="rossa">Corona Rossa</span> · 👑 <span class="blu">Corona Blu</span> ·
+    👑 <span class="verde">Corona Verde</span> · 👑 <span class="viola">Corona Viola</span>
+  </div>
+
+  <h2>🎯 L'obiettivo: le 4 corone</h2>
+  <p>Nel labirinto sono sparse <strong>4 corone colorate</strong>: Rossa, Blu, Verde e Viola.
+  <strong>Chi le prende tutte e 4 vince la partita.</strong></p>
+  <ul>
+    <li>Le corone libere <strong>lampeggiano</strong> sulla mappa: guardati intorno per avvistarle.</li>
+    <li>Quando un team ne prende una, la corona viene portata <strong>alla sua bandiera</strong>, dove resta ben visibile con un anello colorato.</li>
+    <li>Una corona alla bandiera nemica <strong>può essere rubata</strong>: basta che un tuo compagno (o tu) arrivi fin lì e la tocchi. Attenzione: i nemici possono fare lo stesso con le tue!</li>
+    <li>Quando una corona viene presa, senti una <strong>fanfara</strong> 🎺 e nella finestra degli eventi appare un annuncio speciale verde lampeggiante.</li>
+  </ul>
+
+  <h2>🧙 Chi sei tu</h2>
+  <p>Sei il <strong>mago 🧙 con l'anello dorato</strong>, capo degli <strong>Umani — Compagnia della Corona</strong>.
+  Parti con <strong>4 compagni</strong> e una <strong>bandiera fissa</strong> al punto di partenza: è il cuore del tuo team,
+  lì i compagni si riproducono e lì vanno le corone che conquisti.</p>
+  <ul>
+    <li>I compagni <strong>esplorano da soli</strong>: cercano corone, tesori e nemici come i team di mostri. Alcuni ti seguono da vicino.</li>
+    <li>I compagni possono <strong>aprire le porte chiuse usando le chiavi comuni</strong> del team: se le chiavi calano senza che tu abbia aperto nulla, è stato uno di loro.</li>
+    <li>Il tuo team segue <strong>le stesse regole</strong> dei mostri: nessun privilegio.</li>
+  </ul>
+
+  <h2>🕹️ Come ti muovi</h2>
+  <ul>
+    <li>Usa i <strong>pulsanti direzione</strong> sotto la mappa, oppure la <strong>tastiera</strong> (frecce).</li>
+    <li>I <strong>quadrati verdi trasparenti</strong> intorno a te indicano i passaggi liberi.</li>
+    <li><strong>Muoversi contro un nemico = attacco automatico</strong>: non serve un pulsante di combattimento, vai addosso al mostro e colpisci.</li>
+    <li>La mappa si <strong>trascina</strong> con dito o mouse per spostarla; <strong>pinch</strong> (due dita) o <strong>Ctrl + rotella</strong> per lo zoom. Con i tasti <strong>+</strong> e <strong>−</strong> ingrandisci e rimpicciolisci.</li>
+    <li>Sopra la mappa trovi le statistiche del mondo 🌍, quelle del tuo team (con il contatore 👑 x/4 delle corone) e le tue personali, con i tuoi HP ❤️.</li>
+  </ul>
+
+  <h2>🔑 Porte, chiavi e pozioni</h2>
+  <ul>
+    <li>Circa il <strong>15% delle porte è chiuso 🔒</strong>: per aprirla serve <strong>una chiave 🔑</strong>, che viene consumata. Le altre porte si attraversano gratis.</li>
+    <li>Una porta aperta <strong>si richiude dopo un po'</strong>: se torni indietro, potrebbe servire un'altra chiave.</li>
+    <li>Parti con <strong>5 chiavi</strong>. Nel labirinto ce ne sono <strong>300 sparse</strong> che ricompaiono man mano: raccoglile passandoci sopra.</li>
+    <li>Le <strong>pozioni 🧪</strong> curano fino a <strong>HP 20</strong> (il massimo): se sei già al massimo, la pozione non viene consumata.</li>
+    <li>Se vicino a te c'è una porta chiusa, la riga di stato te lo segnala: «🔒 Porta chiusa a nord (serve chiave)».</li>
+  </ul>
+
+  <h2>🌍 Il mondo vive da solo</h2>
+  <p>Non sei l'unico a muoverti: il mondo avanza con un <strong>turno ogni 10 secondi</strong>, anche se tu resti fermo.
+  Se non tocchi nulla per <strong>2 minuti</strong>, il mondo va in pausa finché non riprendi.</p>
+  <ul>
+    <li>I team di mostri — <strong>20 razze</strong> del Telengard originale — esplorano, combattono tra loro, raccolgono oro, gemme e chiavi, e <strong>cercano le corone</strong> come te.</li>
+    <li>Ogni team ha una <strong>bandiera colorata</strong> e una <strong>zona</strong> del suo colore. Vicino alla bandiera i mostri si <strong>riproducono</strong>: un team ricco e tranquillo cresce.</li>
+    <li>Un team che perde può <strong>fuggire</strong> e spostare la bandiera in una nuova zona. Un team senza più membri è <strong>estinto</strong> ☠️.</li>
+    <li>Il tempo è scandito dalle <strong>ere</strong> ⏳: ogni <strong>5 ere il livello del dungeon sale</strong> (massimo 10) e i mostri che nascono sono più forti. Non aspettare troppo!</li>
+  </ul>
+
+  <h2>🚩 Team, bandiere e istogramma</h2>
+  <ul>
+    <li>Ogni bandiera è <strong>colorata come la zona del team</strong> ed è grande quasi come la casella: si distingue a colpo d'occhio.</li>
+    <li><strong>Clicca il nome di un team</strong> (nell'elenco, negli eventi o nella storia) per centrare la mappa sulla sua bandiera: i suoi membri lampeggiano con un anello bianco per qualche secondo.</li>
+    <li>L'<strong>elenco team</strong> è ordinato per potenza, dal più debole al più forte; <strong>il tuo team è sempre l'ultimo</strong>. Ogni riga mostra icona della razza, numero #id, membri, corone 👑 x/4, livello e XP.</li>
+    <li>In fondo alla pagina c'è l'<strong>istogramma</strong>: colonne <strong>blu = vivi</strong>, <strong>rosse = morti</strong>, con 👑 verde sopra chi ha corone. Anche le colonne sono cliccabili. Un team estinto resta come colonna tutta rossa.</li>
+  </ul>
+
+  <h2>🪟 Le finestre degli eventi</h2>
+  <ul>
+    <li><strong>ℹ️ Informazioni richieste</strong>: gli eventi del tuo team — nascite, combattimenti dei compagni, porte aperte con le tue chiavi — e le informazioni sui team o mostri che clicchi.</li>
+    <li><strong>⚔️ Eventi di gioco</strong>: tutto ciò che succede nel mondo. Quando un team prende una corona, qui appare l'<strong>annuncio speciale verde lampeggiante</strong>; nella tua finestra l'annuncio compare solo se la corona l'ha presa la Compagnia.</li>
+    <li>Sopra la mappa, la <strong>storia a capitoli</strong> 📖 racconta chi domina il labirinto e chi è in testa per le corone. I nomi dei team nella storia sono cliccabili.</li>
+  </ul>
+
+  <h2>⭐ XP e livelli dei team</h2>
+  <p>Uccisioni e tesori danno <strong>punti esperienza (XP) al team</strong>, non solo a chi li ottiene.
+  Salendo di <strong>livello</strong>, i nuovi nati del team sono <strong>più forti</strong> (più HP e più danno).
+  Vale per i mostri e per la tua Compagnia: far combattere e raccogliere i compagni fa crescere tutto il team.</p>
+
+  <h2>💀 Morte, salvataggio e nuovo labirinto</h2>
+  <ul>
+    <li>Se i tuoi HP arrivano a <strong>0</strong>, il personaggio <strong>sparisce</strong> e non puoi più muoverti: puoi solo guardare il mondo che continua senza di te.</li>
+    <li>La partita si <strong>salva da sola nel browser</strong>: ricaricando la pagina, continui da dove eri (era, caratteristiche e statistiche comprese).</li>
+    <li>Per ricominciare da capo premi <strong>🎲 Nuovo labirinto</strong>: nuovo mondo, nuovi team, corone di nuovo sparse.</li>
+  </ul>
+
+  <h2>🔊 Suoni</h2>
+  <ul>
+    <li>🎺 <strong>Fanfara</strong> quando una corona viene presa.</li>
+    <li>🔔 <strong>Campane</strong> quando un team si estingue.</li>
+    <li>🚨 <strong>Sirena</strong> se muori tu.</li>
+  </ul>
+  <p class="nota">I suoni partono dopo il primo tocco o click sulla pagina: è una regola dei browser.</p>
+
+  <h2>📜 Nota sull'originale</h2>
+  <p>Le <strong>statistiche dei mostri</strong> (HP, danno, ordine delle razze) vengono dalle <strong>formule originali di Telengard</strong>.
+  Sono invece <strong>aggiunte di questa versione</strong>: i team con bandiere e zone, le 4 corone da conquistare,
+  le porte con le chiavi, le ere con il dungeon che sale di livello, gli XP di team e la storia a capitoli.</p>
+
+  <footer>🏰 Telengard — Versione 1.1 — 29 dicembre 2026<br>
+  Buona caccia alle corone, mago 🧙👑</footer>
+</main>
+</body>
+</html>
