@@ -242,9 +242,9 @@ export default function Maze({ onEvent, focusTeam, onExtinct, onReset, onTeamCli
         c.owner = team;
         c.pos = { x: home.x + (crownsRef.current.indexOf(c) % 2), y: home.y + Math.floor(crownsRef.current.indexOf(c) / 2) };
         changed = true;
-        trumpetFanfare(); onEvent?.(`📣👑 ANNUNCIO SPECIALE: #${teamId(team)} [[${team}]] ha preso la ${c.name}! Ora è alla loro bandiera.`, 'event'); if (team === PLAYER_TEAM) onEvent?.(`📣👑 #${teamId(team)} [[${team}]] ha preso la ${c.name}!`, 'info');
+        trumpetFanfare(); onEvent?.(`[Era ${eraRef.current}] 📣👑 ANNUNCIO SPECIALE: #${teamId(team)} [[${team}]] ha preso la ${c.name}! Ora è alla loro bandiera.`, 'event'); if (team === PLAYER_TEAM) onEvent?.(`[Era ${eraRef.current}] 📣👑 #${teamId(team)} [[${team}]] ha preso la ${c.name}!`, 'info');
         const owned = crownsRef.current.filter(x => x.owner === team).length;
-        if (owned >= 4) { setWinner(team); onEvent?.(`🏆 #${teamId(team)} [[${team}]] ha preso tutte e 4 le corone e VINCE il dungeon!`, 'event'); }
+        if (owned >= 4) { setWinner(team); onEvent?.(`[Era ${eraRef.current}] 🏆 #${teamId(team)} [[${team}]] ha preso tutte e 4 le corone e VINCE il dungeon!`, 'event'); }
       }
     }
     if (changed) setCrowns([...crownsRef.current]);
@@ -639,7 +639,7 @@ export default function Maze({ onEvent, focusTeam, onExtinct, onReset, onTeamCli
 
   // Sopra la mappa va solo la prima riga: un elenco team intero lì
   // schiaccerebbe la pagina; il testo completo va nella sua finestra.
-  const say = (msg: string, channel: 'info' | 'event' = 'event', quiet = false) => { if (!quiet) setMessage(msg.split('\n')[0].replace(/\[\[(.+?)\]\]/g, '$1')); onEvent?.(msg, channel); };
+  const say = (msg: string, channel: 'info' | 'event' = 'event', quiet = false) => { if (!quiet) setMessage(msg.split('\n')[0].replace(/\[\[(.+?)\]\]/g, '$1')); onEvent?.(msg.split('\n').map(l => `[Era ${eraRef.current}] ${l}`).join('\n'), channel); };
 
   // A ogni turno: i mostri si muovono a caso; con probabilità ~35% ne appare uno nuovo (max 6), nascosto finché non lo scopri.
   const monsterTurn = useCallback((playerPos: Pos, current: Monster[]) => {
